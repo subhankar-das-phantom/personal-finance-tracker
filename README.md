@@ -39,6 +39,13 @@ A full-stack web application for managing personal finances, tracking transactio
 
 ## 🛠️ Tech Stack
 
+- **Solid Progress Bars**: Replaced gradient fills with solid colors for better accessibility.
+- **Escape & Dialog Roles**: Added `Escape` key handling and proper ARIA roles to all modals.
+- **Mobile Input Fix**: Refactored icon+input groups to flex layout, fixing iPhone 15 overlap.
+- **Debt Module Polish**: Guarded token, API error states, unified UI, and improved accessibility.
+- **Test Shim Update**: Added `useId` mock and JSX build fixes for reliable unit tests.
+- **Full `/impeccable` Redesign**: Applied comprehensive UI/UX polish across the app.
+
 ### Frontend
 - **React 19** - Modern React with latest features
 - **Vite** - Lightning-fast build tool

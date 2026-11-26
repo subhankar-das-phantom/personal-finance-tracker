@@ -9,6 +9,15 @@ import { TimeFilterProvider } from './context/TimeFilterContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { WalletProvider } from './context/WalletContext';
 
+// Register service worker for PWA standalone mode (hides browser URL bar)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // SW registration is optional — app works without it
+    });
+  });
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">

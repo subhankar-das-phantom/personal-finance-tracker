@@ -83,3 +83,11 @@ After init writes PRODUCT.md, resume without rerunning `impeccable context`; ini
 **Doctor:** `$impeccable doctor` reports and repairs drift between this project's Impeccable artifacts (PRODUCT.md, DESIGN.md and its sidecar, config, surface briefs, the hook) and what this version reads. Load [reference/doctor.md](reference/doctor.md) when the user invokes it, or when they ask what is out of date, stale, or needs refreshing. A `CONTEXT_STALE` directive in Setup's output is the cheap subset of the same report; act on it there per its own instructions rather than running doctor unasked.
 
 **Never repair drift as a side effect of a design task.** A `CONTEXT_STALE` finding is reported, not acted on, unless the user asks. The one exception is a finding marked `auto`, which the next write to that file performs anyway.
+
+## Recent Updates
+- **Solid Progress Bars**: Replaced gradient fills with solid colors for better accessibility.
+- **Escape & Dialog Roles**: Added Escape key handling and proper ARIA roles to all modals.
+- **Mobile Input Fix**: Refactored icon+input groups to flex layout, fixing iPhone 15 overlap.
+- **Debt Module Polish**: Added token guard, API error states, unified UI, and improved accessibility.
+- **Test Shim Update**: Added `useId` mock and JSX build fixes for reliable unit tests.
+- **Full `/impeccable` Redesign**: Applied comprehensive UI/UX polish across the entire application.
