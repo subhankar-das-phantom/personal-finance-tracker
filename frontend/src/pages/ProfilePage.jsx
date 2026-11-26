@@ -7,6 +7,8 @@ import {
   KeyRound,
   AlertCircle,
   ChevronRight,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -26,7 +28,7 @@ const CURRENCIES = [
 const ACCENT_THEMES = [
   { id: 'default', hex: '#2563eb', label: 'Blue' },
   { id: 'pink', hex: '#ec4899', label: 'Pink' },
-  { id: 'purple', hex: '#8b5cf6', label: 'Purple' },
+  { id: 'purple', hex: '#a855f7', label: 'Purple' },
   { id: 'emerald', hex: '#10b981', label: 'Emerald' },
 ];
 
@@ -45,6 +47,12 @@ const ProfilePage = () => {
     currentPassword: '',
     newPassword: '',
     confirmPassword: '',
+  });
+  const [newPasswordError, setNewPasswordError] = useState('');
+  const [showPasswords, setShowPasswords] = useState({
+    current: false,
+    new: false,
+    confirm: false,
   });
   const [showPasswordSection, setShowPasswordSection] = useState(false);
   const successTimerRef = useRef(null);
@@ -120,13 +128,20 @@ const ProfilePage = () => {
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
+    setNewPasswordError('');
+    setError('');
+
+    if (passwordForm.newPassword.length < 6) {
+      setNewPasswordError('New password must be at least 6 characters');
+      return;
+    }
+
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
       setError('New passwords do not match');
       return;
     }
 
     setIsUpdating(true);
-    setError('');
 
     const res = await changePassword({
       currentPassword: passwordForm.currentPassword,
@@ -136,11 +151,31 @@ const ProfilePage = () => {
     if (res.success) {
       showSuccess('Password updated');
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setNewPasswordError('');
+      setShowPasswords({ current: false, new: false, confirm: false });
       setShowPasswordSection(false);
     } else {
       setError(res.error || 'Failed to update password');
     }
     setIsUpdating(false);
+  };
+
+  const togglePasswordVisibility = (field) => {
+    setShowPasswords((prev) => ({ ...prev, [field]: !prev[field] }));
+  };
+
+  const renderPasswordToggle = (field) => {
+    const isVisible = showPasswords[field];
+    return (
+      <button
+        type="button"
+        onClick={() => togglePasswordVisibility(field)}
+        aria-label={isVisible ? 'Hide password' : 'Show password'}
+        className="p-1.5 -mr-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      >
+        {isVisible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+      </button>
+    );
   };
 
   return (
@@ -187,7 +222,22 @@ const ProfilePage = () => {
           </div>
 
           <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-4 sm:p-5">
-            {isEditing ? (
+            {token && !user ? (
+              <div
+                className="flex items-center justify-between gap-3 animate-pulse"
+                aria-busy="true"
+                aria-label="Loading account details"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-slate-200 dark:bg-white/10 shrink-0" />
+                  <div className="space-y-2 min-w-0">
+                    <div className="h-4 w-28 rounded-md bg-slate-200 dark:bg-white/10" />
+                    <div className="h-3 w-44 rounded-md bg-slate-200/80 dark:bg-white/[0.06]" />
+                  </div>
+                </div>
+                <div className="min-h-[36px] h-9 w-16 rounded-lg bg-slate-200/80 dark:bg-white/[0.06] shrink-0" />
+              </div>
+            ) : isEditing ? (
               <form onSubmit={handleUpdateProfile} className="space-y-3.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Input
@@ -211,14 +261,14 @@ const ProfilePage = () => {
                       setIsEditing(false);
                       setError('');
                     }}
-                    className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                    className="min-h-[36px] h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={isUpdating}
-                    className="h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                    className="min-h-[36px] h-9 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     {isUpdating ? 'Saving...' : 'Save Changes'}
                   </button>
@@ -243,7 +293,7 @@ const ProfilePage = () => {
                 <button
                   type="button"
                   onClick={() => setIsEditing(true)}
-                  className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-white/5 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                  className="min-h-[36px] h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-white/5 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   <span>Edit</span>
@@ -274,7 +324,7 @@ const ProfilePage = () => {
                     Used across charts, budgets, and wallet summaries.
                   </p>
                 </div>
-                <span className="text-[11px] font-mono font-semibold text-slate-600 dark:text-zinc-300 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#161c2b] border border-slate-200/70 dark:border-white/[0.06] shrink-0">
+                <span className="text-[11px] font-mono font-semibold tabular-nums text-slate-600 dark:text-zinc-300 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#161c2b] border border-slate-200/70 dark:border-white/[0.06] shrink-0">
                   {currency.code} ({currency.symbol})
                 </span>
               </div>
@@ -337,7 +387,7 @@ const ProfilePage = () => {
                       onClick={() => handleColorThemeChange(t.id)}
                       disabled={isUpdating}
                       aria-pressed={isActive}
-                      className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      className={`min-h-[36px] h-9 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                         isActive
                           ? 'border-blue-500 bg-blue-500/10 text-slate-900 dark:text-white font-semibold'
                           : 'border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#0c101a] text-slate-600 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-white/20'
@@ -385,7 +435,7 @@ const ProfilePage = () => {
                   <button
                     type="button"
                     onClick={() => setShowPasswordSection(true)}
-                    className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-white/5 text-xs font-semibold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                    className="min-h-[36px] h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-white/5 text-xs font-semibold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
                   >
                     <span>Change</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -398,36 +448,44 @@ const ProfilePage = () => {
                   </h3>
                   <Input
                     label="Current Password"
-                    type="password"
+                    type={showPasswords.current ? 'text' : 'password'}
                     required
                     value={passwordForm.currentPassword}
                     onChange={(e) =>
                       setPasswordForm({ ...passwordForm, currentPassword: e.target.value })
                     }
+                    rightIcon={renderPasswordToggle('current')}
                   />
                   <Input
                     label="New Password"
-                    type="password"
+                    type={showPasswords.new ? 'text' : 'password'}
                     required
                     value={passwordForm.newPassword}
-                    onChange={(e) =>
-                      setPasswordForm({ ...passwordForm, newPassword: e.target.value })
-                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPasswordForm({ ...passwordForm, newPassword: val });
+                      if (newPasswordError && val.length >= 6) {
+                        setNewPasswordError('');
+                      }
+                    }}
+                    error={newPasswordError}
+                    rightIcon={renderPasswordToggle('new')}
                   />
                   <Input
                     label="Confirm New Password"
-                    type="password"
+                    type={showPasswords.confirm ? 'text' : 'password'}
                     required
                     value={passwordForm.confirmPassword}
                     onChange={(e) =>
                       setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })
                     }
+                    rightIcon={renderPasswordToggle('confirm')}
                   />
                   <div className="flex items-center gap-2 pt-1">
                     <button
                       type="submit"
                       disabled={isUpdating}
-                      className="h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                      className="min-h-[36px] h-9 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
                     >
                       {isUpdating ? 'Updating...' : 'Update Password'}
                     </button>
@@ -435,9 +493,16 @@ const ProfilePage = () => {
                       type="button"
                       onClick={() => {
                         setShowPasswordSection(false);
+                        setPasswordForm({
+                          currentPassword: '',
+                          newPassword: '',
+                          confirmPassword: '',
+                        });
+                        setNewPasswordError('');
+                        setShowPasswords({ current: false, new: false, confirm: false });
                         setError('');
                       }}
-                      className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-white/5 text-xs font-semibold transition-colors cursor-pointer"
+                      className="min-h-[36px] h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-white/5 text-xs font-semibold transition-colors cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -459,7 +524,7 @@ const ProfilePage = () => {
               <button
                 type="button"
                 onClick={logout}
-                className="h-8 px-3 rounded-lg border border-rose-500/25 bg-rose-500/10 hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                className="min-h-[36px] h-9 px-3 rounded-lg border border-rose-500/25 bg-rose-500/10 hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign Out</span>

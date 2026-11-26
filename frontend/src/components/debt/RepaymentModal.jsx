@@ -67,6 +67,18 @@ export const RepaymentModal = ({ isOpen, onClose, debt, onPaymentRecorded }) => 
     prevDebtIdRef.current = currentDebtId;
   }, [isOpen, debt, isGoldLoan, activeWallets]);
 
+  // Close on Escape unless submitting
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !isSubmittingRef.current) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   // When switching payment mode in gold loan
   const handleGoldLoanModeSwitch = (mode) => {
     setPaymentMode(mode);
@@ -131,15 +143,23 @@ export const RepaymentModal = ({ isOpen, onClose, debt, onPaymentRecorded }) => 
       {/* Backdrop */}
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-black/75 backdrop-blur-xs"
+        className="fixed inset-0 bg-black/70"
       />
 
       {/* Modal Window */}
-      <div className="relative w-full max-w-md bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.08] rounded-2xl shadow-2xl p-4 sm:p-5 z-10 overflow-hidden">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="repayment-modal-title"
+        className="relative w-full max-w-md bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.08] rounded-2xl shadow-xl p-4 sm:p-5 z-10 overflow-hidden"
+      >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.06] mb-3.5">
           <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+            <h2
+              id="repayment-modal-title"
+              className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2"
+            >
               <Receipt className="w-4 h-4 text-blue-500 shrink-0" />
               <span>
                 {isGoldLoan
@@ -238,17 +258,37 @@ export const RepaymentModal = ({ isOpen, onClose, debt, onPaymentRecorded }) => 
         )}
 
         {error && (
-          <div className="mb-3 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-medium flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
+          <div
+            role="alert"
+            className="mb-3 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-medium flex items-center gap-2"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{error}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-3">
           {/* Amount */}
-          <div className="relative">
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label
+                htmlFor="repayment-amount"
+                className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 uppercase tracking-wider"
+              >
+                Payment Amount
+              </label>
+              {!isGoldLoan && (
+                <button
+                  type="button"
+                  onClick={() => setAmount(String(debt.remainingAmount))}
+                  className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Pay Full Balance
+                </button>
+              )}
+            </div>
             <Input
-              label="Payment Amount"
+              id="repayment-amount"
               type="number"
               step="0.01"
               value={amount}
@@ -256,20 +296,12 @@ export const RepaymentModal = ({ isOpen, onClose, debt, onPaymentRecorded }) => 
               placeholder="0.00"
               required
             />
-            {!isGoldLoan && (
-              <button
-                type="button"
-                onClick={() => setAmount(String(debt.remainingAmount))}
-                className="absolute right-2 top-8 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-              >
-                Pay Full Balance
-              </button>
-            )}
           </div>
 
           {/* Date & Payment Type */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
+              id="repayment-date"
               label="Payment Date"
               type="date"
               icon={Calendar}
@@ -279,10 +311,14 @@ export const RepaymentModal = ({ isOpen, onClose, debt, onPaymentRecorded }) => 
             />
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="repayment-type"
+                className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5"
+              >
                 Payment Type
               </label>
               <select
+                id="repayment-type"
                 value={paymentType}
                 onChange={(e) => setPaymentType(e.target.value)}
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white text-xs focus:border-blue-500 focus:outline-none"
@@ -312,10 +348,14 @@ export const RepaymentModal = ({ isOpen, onClose, debt, onPaymentRecorded }) => 
 
           {/* Wallet Selection */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="repayment-wallet"
+              className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5"
+            >
               Wallet
             </label>
             <select
+              id="repayment-wallet"
               value={walletId}
               onChange={(e) => setWalletId(e.target.value)}
               className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white text-xs focus:border-blue-500 focus:outline-none"
@@ -346,10 +386,14 @@ export const RepaymentModal = ({ isOpen, onClose, debt, onPaymentRecorded }) => 
 
           {/* Notes */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-1">
+            <label
+              htmlFor="repayment-notes"
+              className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-1"
+            >
               Note (Optional)
             </label>
             <input
+              id="repayment-notes"
               type="text"
               placeholder="e.g. UPI ref, Bank ref"
               value={notes}

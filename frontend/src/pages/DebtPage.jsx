@@ -1,10 +1,13 @@
 import React, { useState, useContext, useMemo } from 'react';
+import * as Router from 'react-router-dom';
 import {
   HandCoins,
   Plus,
   RefreshCw,
   Search,
   Calendar,
+  AlertCircle,
+  X,
 } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import { useWallet } from '../context/WalletContext';
@@ -26,21 +29,26 @@ export const DebtPage = () => {
   const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'settled' | 'all'
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Modals state
+  // Modals & inline confirmation/error state
   const [isDebtModalOpen, setIsDebtModalOpen] = useState(false);
   const [editingDebt, setEditingDebt] = useState(null);
   const [payingDebt, setPayingDebt] = useState(null);
   const [viewingDebt, setViewingDebt] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [actionError, setActionError] = useState('');
 
   // SWR Queries (Single-pass $facet summary and debts list)
   const {
     data: summaryData,
+    error: summaryError,
     isLoading: isLoadingSummary,
     mutate: mutateSummary,
   } = useApi(token ? 'debts/summary' : null);
 
   const {
     data: debtsData,
+    error: debtsError,
     isLoading: isLoadingDebts,
     isValidating: isValidatingDebts,
     mutate: mutateDebts,
@@ -92,14 +100,16 @@ export const DebtPage = () => {
   };
 
   const handleDeleteDebt = async (debt) => {
-    if (!window.confirm(`Are you sure you want to delete "${debt.title}"? Any logged payment history will also be removed.`)) {
-      return;
-    }
+    setActionError('');
+    setDeletingId(debt._id);
     try {
       await debtService.deleteDebt(debt._id);
+      setConfirmDeleteId(null);
       refreshData();
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to delete debt');
+      setActionError(err.response?.data?.message || err.message || 'Failed to delete debt');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -107,6 +117,10 @@ export const DebtPage = () => {
     await debtService.recordPayment(debtId, paymentData);
     refreshData();
   };
+
+  if (!token) {
+    return Router.Navigate ? <Router.Navigate to="/login" replace /> : null;
+  }
 
   const today = new Date();
   const formattedDate = today.toLocaleDateString('en-US', {
@@ -223,17 +237,62 @@ export const DebtPage = () => {
           </div>
 
           {/* Search Bar */}
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="flex items-center gap-2.5 px-3 min-h-[38px] sm:min-h-[40px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0b0e17] focus-within:border-blue-500 transition-colors">
+            <Search className="w-4 h-4 text-slate-400 dark:text-zinc-500 shrink-0 pointer-events-none" aria-hidden="true" />
             <input
               type="text"
+              aria-label="Search debts and loans"
               placeholder="Search by person, bank, or loan name..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full min-h-[38px] sm:min-h-[40px] pl-10 pr-4 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white text-xs sm:text-sm focus:border-blue-500 focus:outline-none placeholder-slate-400"
+              className="w-full py-2 bg-transparent border-0 text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none placeholder-slate-400 dark:placeholder-zinc-500 min-w-0"
             />
           </div>
         </div>
+
+        {actionError && (
+          <div
+            role="alert"
+            className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-medium flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">{actionError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionError('')}
+              className="w-7 h-7 rounded-lg hover:bg-rose-500/10 flex items-center justify-center shrink-0 cursor-pointer"
+              aria-label="Dismiss error"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {(summaryError || (debtsError && debts.length > 0)) && (
+          <div
+            role="alert"
+            className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-medium flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {(debtsError || summaryError)?.response?.data?.message ||
+                  (debtsError || summaryError)?.message ||
+                  'Failed to refresh debt data. Please try again.'}
+              </span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="!min-h-0 h-8 px-3 shrink-0"
+              onClick={refreshData}
+            >
+              Retry
+            </Button>
+          </div>
+        )}
 
         {/* ── Debts Grid ── */}
         {isLoadingDebts && debts.length === 0 ? (
@@ -244,6 +303,34 @@ export const DebtPage = () => {
                 className="h-64 rounded-2xl bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] p-5 animate-pulse"
               />
             ))}
+          </div>
+        ) : debtsError && debts.length === 0 ? (
+          <div
+            role="alert"
+            className="text-center py-14 bg-white dark:bg-[#10141e] border border-rose-500/25 rounded-2xl p-8 shadow-xs"
+          >
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-500 mb-3">
+              <AlertCircle className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              Unable to load debts
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 max-w-sm mx-auto">
+              {debtsError?.response?.data?.message ||
+                debtsError?.message ||
+                'Something went wrong while fetching your debts and loans.'}
+            </p>
+            <div className="mt-5">
+              <Button
+                variant="primary"
+                size="sm"
+                icon={RefreshCw}
+                className="!min-h-0 h-9 px-4 whitespace-nowrap"
+                onClick={refreshData}
+              >
+                Retry
+              </Button>
+            </div>
           </div>
         ) : filteredDebts.length === 0 ? (
           <div className="text-center py-16 bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-8 shadow-xs">
@@ -285,7 +372,14 @@ export const DebtPage = () => {
                   setEditingDebt(d);
                   setIsDebtModalOpen(true);
                 }}
-                onDelete={handleDeleteDebt}
+                onDelete={(d) => {
+                  setActionError('');
+                  setConfirmDeleteId(d._id);
+                }}
+                isConfirmingDelete={confirmDeleteId === debt._id}
+                isDeleting={deletingId === debt._id}
+                onConfirmDelete={handleDeleteDebt}
+                onCancelDelete={() => setConfirmDeleteId(null)}
               />
             ))}
           </div>

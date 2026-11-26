@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useContext, useMemo } from 'react';
-import { 
-  Coins, 
-  Calendar, 
-  Tag, 
-  FileText, 
-  TrendingUp, 
+import React, { useState, useEffect, useContext, useMemo, useRef } from 'react';
+import {
+  Coins,
+  Calendar,
+  Tag,
+  FileText,
+  TrendingUp,
   TrendingDown,
   Save,
   Plus,
@@ -18,12 +18,22 @@ import { AuthContext } from '../context/AuthContext';
 import { useApi, globalMutate } from '../hooks/useApi';
 import { formatCurrency } from '../utils/currency';
 
+const STANDARD_CATEGORIES = {
+  expense: [
+    'Food & Dining', 'Transportation', 'Shopping', 'Entertainment',
+    'Bills & Utilities', 'Healthcare', 'Education', 'Travel'
+  ],
+  income: [
+    'Salary', 'Freelance', 'Business', 'Investments',
+    'Rental', 'Gifts', 'Bonus'
+  ]
+};
+
 const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) => {
   const { activeWallets, activeWalletId } = useWallet();
   const { currency } = useCurrency();
   const { token } = useContext(AuthContext);
 
-  // Dynamic categories from user history
   const { data: categoriesData, mutate: mutateCategories } = useApi(
     token ? 'transactions/categories' : null
   );
@@ -34,8 +44,8 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
       const category = transaction.category ? transaction.category.trim() : '';
       const txWalletId = transaction.wallet?._id || transaction.wallet || '';
       return {
-        type: type,
-        category: category,
+        type,
+        category,
         customCategory: '',
         amount: transaction.amount || '',
         date: transaction.date ? transaction.date.substring(0, 10) : new Date().toISOString().split('T')[0],
@@ -54,30 +64,17 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
     };
   });
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  // Predefined baseline categories
-  const standardCategories = {
-    expense: [
-      'Food & Dining', 'Transportation', 'Shopping', 'Entertainment', 
-      'Bills & Utilities', 'Healthcare', 'Education', 'Travel'
-    ],
-    income: [
-      'Salary', 'Freelance', 'Business', 'Investments', 
-      'Rental', 'Gifts', 'Bonus'
-    ]
-  };
-
-  // Dynamic custom categories derived from past transactions
   const customCategories = useMemo(() => {
     const list = formData.type === 'expense'
       ? (categoriesData?.customExpense || [])
       : (categoriesData?.customIncome || []);
-    
-    // Also include transaction.category if it's custom and not yet indexed
+
     if (transaction?.category) {
       const cat = transaction.category.trim();
-      const stdList = standardCategories[formData.type] || [];
+      const stdList = STANDARD_CATEGORIES[formData.type] || [];
       if (cat && cat !== 'Other' && !stdList.includes(cat) && !list.includes(cat)) {
         return [...list, cat].sort();
       }
@@ -85,7 +82,7 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
     return list;
   }, [categoriesData, formData.type, transaction]);
 
-  const prevTxIdRef = React.useRef(transaction?._id);
+  const prevTxIdRef = useRef(transaction?._id);
 
   // Synchronize only if the selected transaction ID changes
   useEffect(() => {
@@ -93,21 +90,23 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
       prevTxIdRef.current = transaction._id;
       const type = transaction.type || 'expense';
       const category = transaction.category ? transaction.category.trim() : '';
-      const stdList = standardCategories[type] || [];
+      const stdList = STANDARD_CATEGORIES[type] || [];
       const isKnown = stdList.includes(category) || customCategories.includes(category);
       const txWalletId = transaction.wallet?._id || transaction.wallet || '';
 
       setFormData({
-        type: type,
-        category: category,
+        type,
+        category,
         customCategory: (!isKnown && category !== 'Other') ? category : '',
         amount: transaction.amount || '',
         date: transaction.date ? transaction.date.substring(0, 10) : new Date().toISOString().split('T')[0],
         description: transaction.description || '',
         walletId: txWalletId || (activeWalletId !== 'all' ? activeWalletId : activeWallets[0]?._id || '')
       });
+      setErrors({});
+      setSubmitError('');
     }
-  }, [transaction?._id]);
+  }, [transaction, customCategories, activeWalletId, activeWallets]);
 
   // Populate default wallet if activeWallets resolves asynchronously after mount
   useEffect(() => {
@@ -125,7 +124,7 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
 
   const validateForm = () => {
     const newErrors = {};
-    
+
     if (activeWallets.length > 0 && !formData.walletId) {
       newErrors.walletId = 'Please select a wallet';
     }
@@ -138,7 +137,7 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
     }
     if (!formData.date) newErrors.date = 'Date is required';
     if (!formData.description.trim()) newErrors.description = 'Description is required';
-    
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -148,12 +147,16 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
     if (errors[field]) {
       setErrors(prev => ({ ...prev, [field]: '' }));
     }
+    if (submitError) {
+      setSubmitError('');
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitted(true);
-    
+    setSubmitError('');
+
     if (!validateForm()) {
       return;
     }
@@ -170,45 +173,53 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
         amount: parseFloat(formData.amount),
         walletId: formData.walletId || activeWallets[0]?._id
       });
-      
+
       mutateCategories();
       globalMutate('transactions/categories');
-      
+
       if (!transaction) {
         setFormData({
           type: 'expense',
           category: '',
           customCategory: '',
           amount: '',
-          date: '',
+          date: new Date().toISOString().split('T')[0],
           description: '',
           walletId: activeWalletId !== 'all' ? activeWalletId : (activeWallets[0]?._id || '')
         });
         setIsSubmitted(false);
       }
     } catch (error) {
+      const message =
+        error?.response?.data?.message ||
+        error?.message ||
+        'Failed to save transaction. Please try again.';
+      setSubmitError(message);
       console.error('Form submission error:', error);
     }
   };
 
   return (
-    <div className="bg-white dark:bg-[#10141e] rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden w-full font-sans text-slate-900 dark:text-slate-100">
+    <div className="bg-white dark:bg-[#10141e] rounded-2xl border border-slate-200/80 dark:border-white/10 overflow-hidden w-full font-sans text-slate-900 dark:text-slate-100">
       {/* Header */}
-      <div className="bg-slate-50 dark:bg-[#161c2b] p-5 sm:p-6 border-b border-slate-200 dark:border-white/[0.06] flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-600/10 dark:bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
+      <div className="bg-slate-50/80 dark:bg-[#161c2b] px-5 py-4 sm:px-6 sm:py-5 border-b border-slate-200 dark:border-white/[0.06] flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#0b0e17] border border-slate-200/80 dark:border-white/[0.08] flex items-center justify-center shrink-0">
             {formData.type === 'expense' ? (
-              <TrendingDown className="w-5 h-5 text-rose-500" />
+              <TrendingDown className="w-4 h-4 text-rose-500" aria-hidden="true" />
             ) : (
-              <TrendingUp className="w-5 h-5 text-emerald-500" />
+              <TrendingUp className="w-4 h-4 text-emerald-500" aria-hidden="true" />
             )}
           </div>
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-              {transaction ? 'Edit Transaction' : 'Record Transaction'}
+          <div className="min-w-0">
+            <h2
+              id="tx-modal-title"
+              className="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate"
+            >
+              {transaction ? 'Edit Transaction' : 'New Transaction'}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-zinc-400">
-              Log financial cashflow entry to your ledger
+            <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
+              Record an inflow or outflow entry in your ledger
             </p>
           </div>
         </div>
@@ -216,33 +227,51 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
           <button
             onClick={onClose}
             type="button"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-white/5 transition-colors"
+            aria-label="Close modal"
+            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.06] transition-colors flex items-center justify-center cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         )}
       </div>
 
       <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
+        {submitError && (
+          <div
+            role="alert"
+            className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs sm:text-sm flex items-start gap-2"
+          >
+            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+            <span>{submitError}</span>
+          </div>
+        )}
+
         {/* Transaction Type Segmented Toggle */}
         <div>
-          <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
+          <span
+            id="tx-type-label"
+            className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider"
+          >
             Transaction Type
-          </label>
-          <div className="grid grid-cols-2 gap-3 p-1 rounded-xl bg-slate-100 dark:bg-[#0c101a] border border-slate-200/80 dark:border-white/5">
+          </span>
+          <div
+            role="group"
+            aria-labelledby="tx-type-label"
+            className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-[#0b0e17] border border-slate-200/80 dark:border-white/[0.06]"
+          >
             <button
               type="button"
               onClick={() => {
                 handleChange('type', 'expense');
                 handleChange('category', '');
               }}
-              className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all duration-150 ${
+              className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer ${
                 formData.type === 'expense'
-                  ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20 shadow-sm'
-                  : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-white'
+                  ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25'
+                  : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-white border border-transparent'
               }`}
             >
-              <TrendingDown className="w-3.5 h-3.5" />
+              <TrendingDown className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Expense</span>
             </button>
             <button
@@ -251,13 +280,13 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
                 handleChange('type', 'income');
                 handleChange('category', '');
               }}
-              className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all duration-150 ${
+              className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer ${
                 formData.type === 'income'
-                  ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 shadow-sm'
-                  : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-white'
+                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25'
+                  : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-white border border-transparent'
               }`}
             >
-              <TrendingUp className="w-3.5 h-3.5" />
+              <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Income</span>
             </button>
           </div>
@@ -266,19 +295,25 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
         {/* Wallet Selection */}
         {activeWallets.length > 0 && (
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
+            <label
+              htmlFor="tx-wallet"
+              className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider"
+            >
               Assigned Wallet
             </label>
-            <div className="relative">
-              <Wallet className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <div
+              className={`flex items-center gap-2.5 px-3 rounded-xl border transition-colors duration-150 bg-slate-50 dark:bg-[#0b0e17] ${
+                errors.walletId && isSubmitted
+                  ? 'border-rose-500 focus-within:border-rose-500 focus-within:ring-1 focus-within:ring-rose-500'
+                  : 'border-slate-200 dark:border-white/10 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500'
+              }`}
+            >
+              <Wallet className="w-4 h-4 shrink-0 text-slate-400 dark:text-zinc-500 pointer-events-none" aria-hidden="true" />
               <select
+                id="tx-wallet"
                 value={formData.walletId}
                 onChange={(e) => handleChange('walletId', e.target.value)}
-                className={`w-full pl-9 pr-4 py-2.5 rounded-xl border text-sm transition-all duration-150 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white ${
-                  errors.walletId && isSubmitted
-                    ? 'border-rose-500 focus:ring-1 focus:ring-rose-500'
-                    : 'border-slate-200 dark:border-white/10 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-                } focus:outline-none`}
+                className="flex-1 min-w-0 w-full bg-transparent py-2.5 text-sm border-0 text-slate-900 dark:text-white dark:[color-scheme:dark] focus:outline-none"
               >
                 {activeWallets.map((w) => (
                   <option key={w._id} value={w._id}>
@@ -289,7 +324,7 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
             </div>
             {errors.walletId && isSubmitted && (
               <p className="mt-1 text-xs text-rose-500 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" /> {errors.walletId}
+                <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.walletId}
               </p>
             )}
           </div>
@@ -299,12 +334,22 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Category */}
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
+            <label
+              htmlFor="tx-category"
+              className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider"
+            >
               Category
             </label>
-            <div className="relative">
-              <Tag className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <div
+              className={`flex items-center gap-2.5 px-3 rounded-xl border transition-colors duration-150 bg-slate-50 dark:bg-[#0b0e17] ${
+                errors.category && isSubmitted
+                  ? 'border-rose-500 focus-within:border-rose-500 focus-within:ring-1 focus-within:ring-rose-500'
+                  : 'border-slate-200 dark:border-white/10 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500'
+              }`}
+            >
+              <Tag className="w-4 h-4 shrink-0 text-slate-400 dark:text-zinc-500 pointer-events-none" aria-hidden="true" />
               <select
+                id="tx-category"
                 value={formData.category}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -313,15 +358,11 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
                     handleChange('customCategory', '');
                   }
                 }}
-                className={`w-full pl-9 pr-4 py-2.5 rounded-xl border text-sm transition-all duration-150 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white ${
-                  errors.category && isSubmitted
-                    ? 'border-rose-500 focus:ring-1 focus:ring-rose-500'
-                    : 'border-slate-200 dark:border-white/10 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-                } focus:outline-none`}
+                className="flex-1 min-w-0 w-full bg-transparent py-2.5 text-sm border-0 text-slate-900 dark:text-white dark:[color-scheme:dark] focus:outline-none"
               >
                 <option value="">Select category</option>
                 <optgroup label="Standard Categories">
-                  {standardCategories[formData.type].map((cat) => (
+                  {STANDARD_CATEGORIES[formData.type].map((cat) => (
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
                 </optgroup>
@@ -337,36 +378,41 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
             </div>
             {errors.category && isSubmitted && (
               <p className="mt-1 text-xs text-rose-500 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" /> {errors.category}
+                <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.category}
               </p>
             )}
           </div>
 
-
           {/* Amount */}
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
+            <label
+              htmlFor="tx-amount"
+              className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider"
+            >
               Amount
             </label>
-            <div className="relative">
-              <Coins className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <div
+              className={`flex items-center gap-2.5 px-3 rounded-xl border transition-colors duration-150 bg-slate-50 dark:bg-[#0b0e17] ${
+                errors.amount && isSubmitted
+                  ? 'border-rose-500 focus-within:border-rose-500 focus-within:ring-1 focus-within:ring-rose-500'
+                  : 'border-slate-200 dark:border-white/10 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500'
+              }`}
+            >
+              <Coins className="w-4 h-4 shrink-0 text-slate-400 dark:text-zinc-500 pointer-events-none" aria-hidden="true" />
               <input
+                id="tx-amount"
                 type="number"
                 step="0.01"
                 min="0"
                 value={formData.amount}
                 onChange={(e) => handleChange('amount', e.target.value)}
                 placeholder="0.00"
-                className={`w-full pl-9 pr-4 py-2.5 rounded-xl border text-sm font-mono transition-all duration-150 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white placeholder-slate-400 ${
-                  errors.amount && isSubmitted
-                    ? 'border-rose-500 focus:ring-1 focus:ring-rose-500'
-                    : 'border-slate-200 dark:border-white/10 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-                } focus:outline-none`}
+                className="flex-1 min-w-0 w-full bg-transparent py-2.5 text-sm font-mono tabular-nums border-0 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none appearance-none"
               />
             </div>
             {errors.amount && isSubmitted && (
               <p className="mt-1 text-xs text-rose-500 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" /> {errors.amount}
+                <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.amount}
               </p>
             )}
           </div>
@@ -375,26 +421,32 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
         {/* Custom Category input if 'Other' */}
         {formData.category === 'Other' && (
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
-              Specific Reason / Name
+            <label
+              htmlFor="tx-custom-category"
+              className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider"
+            >
+              Custom Category Name
             </label>
-            <div className="relative">
-              <Tag className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <div
+              className={`flex items-center gap-2.5 px-3 rounded-xl border transition-colors duration-150 bg-slate-50 dark:bg-[#0b0e17] ${
+                errors.customCategory && isSubmitted
+                  ? 'border-rose-500 focus-within:border-rose-500 focus-within:ring-1 focus-within:ring-rose-500'
+                  : 'border-slate-200 dark:border-white/10 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500'
+              }`}
+            >
+              <Tag className="w-4 h-4 shrink-0 text-slate-400 dark:text-zinc-500 pointer-events-none" aria-hidden="true" />
               <input
+                id="tx-custom-category"
                 type="text"
                 value={formData.customCategory}
                 onChange={(e) => handleChange('customCategory', e.target.value)}
                 placeholder="Enter custom category"
-                className={`w-full pl-9 pr-4 py-2.5 rounded-xl border text-sm transition-all duration-150 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white placeholder-slate-400 ${
-                  errors.customCategory && isSubmitted
-                    ? 'border-rose-500 focus:ring-1 focus:ring-rose-500'
-                    : 'border-slate-200 dark:border-white/10 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-                } focus:outline-none`}
+                className="flex-1 min-w-0 w-full bg-transparent py-2.5 text-sm border-0 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none appearance-none"
               />
             </div>
             {errors.customCategory && isSubmitted && (
               <p className="mt-1 text-xs text-rose-500 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" /> {errors.customCategory}
+                <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.customCategory}
               </p>
             )}
           </div>
@@ -402,12 +454,22 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
 
         {/* Date Field */}
         <div>
-          <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
+          <label
+            htmlFor="tx-date"
+            className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider"
+          >
             Date
           </label>
-          <div className="relative">
-            <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-zinc-400 pointer-events-none" />
+          <div
+            className={`flex items-center gap-2.5 px-3 rounded-xl border transition-colors duration-150 bg-slate-50 dark:bg-[#0b0e17] ${
+              errors.date && isSubmitted
+                ? 'border-rose-500 focus-within:border-rose-500 focus-within:ring-1 focus-within:ring-rose-500'
+                : 'border-slate-200 dark:border-white/10 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500'
+            }`}
+          >
+            <Calendar className="w-4 h-4 shrink-0 text-slate-400 dark:text-zinc-400 pointer-events-none" aria-hidden="true" />
             <input
+              id="tx-date"
               type="date"
               value={formData.date}
               onChange={(e) => handleChange('date', e.target.value)}
@@ -418,53 +480,56 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
                   // Ignore unsupported showPicker environments
                 }
               }}
-              className={`w-full pl-9 pr-4 py-2.5 rounded-xl border text-sm transition-all duration-150 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white dark:[color-scheme:dark] cursor-pointer ${
-                errors.date && isSubmitted
-                  ? 'border-rose-500 focus:ring-1 focus:ring-rose-500'
-                  : 'border-slate-200 dark:border-white/10 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-              } focus:outline-none`}
+              className="flex-1 min-w-0 w-full bg-transparent py-2.5 text-sm border-0 text-slate-900 dark:text-white dark:[color-scheme:dark] cursor-pointer focus:outline-none appearance-none"
             />
           </div>
           {errors.date && isSubmitted && (
             <p className="mt-1 text-xs text-rose-500 flex items-center gap-1">
-              <AlertCircle className="w-3 h-3" /> {errors.date}
+              <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.date}
             </p>
           )}
         </div>
 
         {/* Description Field */}
         <div>
-          <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
+          <label
+            htmlFor="tx-description"
+            className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider"
+          >
             Description
           </label>
-          <div className="relative">
-            <FileText className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
+          <div
+            className={`flex items-start gap-2.5 px-3 rounded-xl border transition-colors duration-150 bg-slate-50 dark:bg-[#0b0e17] ${
+              errors.description && isSubmitted
+                ? 'border-rose-500 focus-within:border-rose-500 focus-within:ring-1 focus-within:ring-rose-500'
+                : 'border-slate-200 dark:border-white/10 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500'
+            }`}
+          >
+            <FileText className="w-4 h-4 shrink-0 mt-3 text-slate-400 dark:text-zinc-500 pointer-events-none" aria-hidden="true" />
             <textarea
+              id="tx-description"
               value={formData.description}
               onChange={(e) => handleChange('description', e.target.value)}
               placeholder="e.g. Grocery run at Whole Foods"
               rows="2"
-              className={`w-full pl-9 pr-4 py-2.5 rounded-xl border text-sm transition-all duration-150 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white placeholder-slate-400 resize-none ${
-                errors.description && isSubmitted
-                  ? 'border-rose-500 focus:ring-1 focus:ring-rose-500'
-                  : 'border-slate-200 dark:border-white/10 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
-              } focus:outline-none`}
+              className="flex-1 min-w-0 w-full bg-transparent py-2.5 text-sm border-0 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 resize-none focus:outline-none appearance-none"
             />
           </div>
           {errors.description && isSubmitted && (
             <p className="mt-1 text-xs text-rose-500 flex items-center gap-1">
-              <AlertCircle className="w-3 h-3" /> {errors.description}
+              <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" /> {errors.description}
             </p>
           )}
         </div>
 
         {/* Actions Footer */}
-        <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-100 dark:border-white/[0.06]">
+        <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-slate-100 dark:border-white/[0.06]">
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
+              disabled={isLoading}
+              className="h-9 px-4 rounded-xl text-xs font-semibold text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
@@ -472,14 +537,14 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
           <button
             type="submit"
             disabled={isLoading}
-            className="px-5 py-2.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-600/25 transition-all flex items-center gap-2 disabled:opacity-50"
+            className="h-9 px-4 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors flex items-center gap-2 disabled:opacity-50 cursor-pointer"
           >
             {isLoading ? (
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
             ) : transaction ? (
-              <Save className="w-4 h-4" />
+              <Save className="w-4 h-4" aria-hidden="true" />
             ) : (
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4" aria-hidden="true" />
             )}
             <span>{transaction ? 'Save Changes' : 'Add Transaction'}</span>
           </button>

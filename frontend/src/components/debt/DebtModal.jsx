@@ -144,6 +144,18 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
     }
   }, [isOpen, debt, activeWallets]);
 
+  // Close on Escape unless submitting
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
+
   const handleChange = (field, value) => {
     setFormData((prev) => {
       const updated = { ...prev, [field]: value };
@@ -313,14 +325,22 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
       {/* Backdrop */}
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-black/75 backdrop-blur-xs"
+        className="fixed inset-0 bg-black/70"
       />
 
       {/* Modal Window */}
-      <div className="relative w-full max-w-xl bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.08] rounded-2xl shadow-2xl z-10 max-h-[90vh] flex flex-col overflow-hidden p-0">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="debt-modal-title"
+        className="relative w-full max-w-xl bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.08] rounded-2xl shadow-xl z-10 max-h-[90vh] flex flex-col overflow-hidden p-0"
+      >
         {/* Pinned Header */}
         <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-white/[0.06] shrink-0">
-          <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
+          <h2
+            id="debt-modal-title"
+            className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight"
+          >
             {debt ? 'Edit Loan' : 'Add Loan / EMI'}
           </h2>
           <button
@@ -337,18 +357,24 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
           {/* Scrollable Body */}
           <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-3.5">
             {errors.form && (
-              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-medium flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
+              <div
+                role="alert"
+                className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-medium flex items-center gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{errors.form}</span>
               </div>
             )}
 
             {/* Direction */}
             <div>
-              <label className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
+              <span
+                id="debt-direction-label"
+                className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5"
+              >
                 Direction
-              </label>
-              <div className="grid grid-cols-2 gap-2">
+              </span>
+              <div role="group" aria-labelledby="debt-direction-label" className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => handleChange('type', 'borrowed')}
@@ -385,10 +411,13 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
 
             {/* Repayment Style */}
             <div>
-              <label className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
+              <span
+                id="debt-repayment-label"
+                className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5"
+              >
                 Repayment
-              </label>
-              <div className="grid grid-cols-3 gap-2">
+              </span>
+              <div role="group" aria-labelledby="debt-repayment-label" className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => handleChange('repaymentType', 'emi')}
@@ -479,8 +508,9 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
 
             {/* Pre-existing Toggle */}
             <div className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#151c2a]/70">
-              <label className="flex items-center gap-2.5 cursor-pointer">
+              <label htmlFor="debt-preexisting" className="flex items-center gap-2.5 cursor-pointer">
                 <input
+                  id="debt-preexisting"
                   type="checkbox"
                   checked={formData.isPreexisting}
                   onChange={(e) => handleChange('isPreexisting', e.target.checked)}
@@ -524,10 +554,14 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                    <label
+                      htmlFor="debt-emi-amount"
+                      className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 mb-1"
+                    >
                       Monthly EMI Amount *
                     </label>
                     <input
+                      id="debt-emi-amount"
                       type="number"
                       step="0.01"
                       placeholder="e.g. 4500"
@@ -536,15 +570,21 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0b0e17] text-slate-900 dark:text-white text-xs font-mono font-bold focus:border-blue-500 focus:outline-none"
                     />
                     {errors.emiAmount && (
-                      <p className="text-[10px] text-rose-500 mt-1">{errors.emiAmount}</p>
+                      <p role="alert" className="text-[10px] text-rose-500 mt-1">
+                        {errors.emiAmount}
+                      </p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                    <label
+                      htmlFor="debt-tenure-months"
+                      className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 mb-1"
+                    >
                       Total Months
                     </label>
                     <input
+                      id="debt-tenure-months"
                       type="number"
                       min="1"
                       disabled={formData.isTenureUnknown}
@@ -553,8 +593,9 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
                       onChange={(e) => handleChange('tenureMonths', e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0b0e17] text-slate-900 dark:text-white text-xs focus:border-blue-500 focus:outline-none disabled:opacity-50"
                     />
-                    <label className="flex items-center gap-1.5 mt-1 cursor-pointer">
+                    <label htmlFor="debt-tenure-unknown" className="flex items-center gap-1.5 mt-1 cursor-pointer">
                       <input
+                        id="debt-tenure-unknown"
                         type="checkbox"
                         checked={formData.isTenureUnknown}
                         onChange={(e) => handleChange('isTenureUnknown', e.target.checked)}
@@ -567,10 +608,14 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                    <label
+                      htmlFor="debt-emi-billing-day"
+                      className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 mb-1"
+                    >
                       Due day (1–31)
                     </label>
                     <input
+                      id="debt-emi-billing-day"
                       type="number"
                       min="1"
                       max="31"
@@ -605,10 +650,14 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
                     <div className="mt-2 p-2.5 rounded-xl bg-white dark:bg-[#0b0e17] border border-slate-200 dark:border-white/10 space-y-2">
                       <div className="grid grid-cols-2 gap-2.5">
                         <div>
-                          <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                          <label
+                            htmlFor="debt-interest-rate"
+                            className="block text-[10px] font-mono uppercase text-slate-400 mb-1"
+                          >
                             Annual Rate %
                           </label>
                           <input
+                            id="debt-interest-rate"
                             type="number"
                             step="0.1"
                             placeholder="e.g. 10.5"
@@ -618,10 +667,14 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                          <label
+                            htmlFor="debt-interest-type"
+                            className="block text-[10px] font-mono uppercase text-slate-400 mb-1"
+                          >
                             Interest Method
                           </label>
                           <select
+                            id="debt-interest-type"
                             value={formData.interestType}
                             onChange={(e) => handleChange('interestType', e.target.value)}
                             className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#151c2a] text-xs"
@@ -668,10 +721,14 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                    <label
+                      htmlFor="debt-gold-interest"
+                      className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 mb-1"
+                    >
                       Monthly Interest Amount *
                     </label>
                     <input
+                      id="debt-gold-interest"
                       type="number"
                       step="0.01"
                       placeholder="e.g. 850"
@@ -680,15 +737,21 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0b0e17] text-slate-900 dark:text-white text-xs font-mono font-bold focus:border-amber-500 focus:outline-none"
                     />
                     {errors.emiAmount && (
-                      <p className="text-[10px] text-rose-500 mt-1">{errors.emiAmount}</p>
+                      <p role="alert" className="text-[10px] text-rose-500 mt-1">
+                        {errors.emiAmount}
+                      </p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                    <label
+                      htmlFor="debt-gold-billing-day"
+                      className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 mb-1"
+                    >
                       Due day (1–31)
                     </label>
                     <input
+                      id="debt-gold-billing-day"
                       type="number"
                       min="1"
                       max="31"
@@ -700,8 +763,9 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2 cursor-pointer">
+                <label htmlFor="debt-gold-no-end" className="flex items-center gap-2 cursor-pointer">
                   <input
+                    id="debt-gold-no-end"
                     type="checkbox"
                     checked={formData.hasNoEndDate}
                     onChange={(e) => handleChange('hasNoEndDate', e.target.checked)}
@@ -731,8 +795,9 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
                   <span>Flexible Schedule</span>
                 </div>
 
-                <label className="flex items-center gap-2 cursor-pointer">
+                <label htmlFor="debt-flex-no-end" className="flex items-center gap-2 cursor-pointer">
                   <input
+                    id="debt-flex-no-end"
                     type="checkbox"
                     checked={formData.hasNoEndDate}
                     onChange={(e) => handleChange('hasNoEndDate', e.target.checked)}
@@ -756,10 +821,14 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
 
             {/* Wallet (Optional) */}
             <div>
-              <label className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="debt-wallet-id"
+                className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5"
+              >
                 Wallet (Optional)
               </label>
               <select
+                id="debt-wallet-id"
                 value={formData.walletId}
                 onChange={(e) => handleChange('walletId', e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white text-xs focus:border-blue-500 focus:outline-none"
@@ -775,8 +844,12 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
 
             {/* Initial cash disbursement option (ONLY if fresh new loan, NOT pre-existing) */}
             {!debt && !formData.isPreexisting && formData.walletId && (
-              <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-[#151c2a]/50 cursor-pointer">
+              <label
+                htmlFor="debt-link-initial"
+                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-[#151c2a]/50 cursor-pointer"
+              >
                 <input
+                  id="debt-link-initial"
                   type="checkbox"
                   checked={formData.linkInitialTransaction}
                   onChange={(e) => handleChange('linkInitialTransaction', e.target.checked)}
@@ -792,10 +865,14 @@ export const DebtModal = ({ isOpen, onClose, debt = null, onSave }) => {
 
             {/* Notes */}
             <div>
-              <label className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
+              <label
+                htmlFor="debt-notes"
+                className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-1"
+              >
                 Notes
               </label>
               <textarea
+                id="debt-notes"
                 rows="2"
                 placeholder="Receipt # or terms (optional)"
                 value={formData.notes}

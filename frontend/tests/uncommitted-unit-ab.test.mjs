@@ -694,7 +694,8 @@ test('A/B Experiment 2: DebtCard & RepaymentModal UI Variant A (Gold Loan) vs Va
   // Variant B (Reducing EMI): shows progress bar, shows 50% Repaid, button says Pay EMI
   assert.ok(htmlB.includes('50% Repaid'));
   assert.ok(htmlB.includes('width:50%'));
-  assert.ok(htmlB.includes('bg-gradient-to-r'));
+  assert.ok(!htmlB.includes('bg-gradient-to-r')); // solid fill design — no gradient on progress bar
+  assert.ok(htmlB.includes('bg-blue-600') || htmlB.includes('bg-emerald-500')); // solid fill class present
   assert.ok(htmlB.includes('Pay EMI'));
 
   // Corresponding RepaymentModal titles

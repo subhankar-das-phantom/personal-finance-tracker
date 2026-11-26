@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MotionConfig } from 'framer-motion';
 import './index.css';
 import App from './App.jsx';
 import { AuthProvider } from './context/AuthContext';
@@ -10,16 +11,18 @@ import { WalletProvider } from './context/WalletContext';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <AuthProvider>
-      <CurrencyProvider>
-        <WalletProvider>
-          <TimeFilterProvider>
-            <ThemeProvider>
-              <App />
-            </ThemeProvider>
-          </TimeFilterProvider>
-        </WalletProvider>
-      </CurrencyProvider>
-    </AuthProvider>
+    <MotionConfig reducedMotion="user">
+      <AuthProvider>
+        <CurrencyProvider>
+          <WalletProvider>
+            <TimeFilterProvider>
+              <ThemeProvider>
+                <App />
+              </ThemeProvider>
+            </TimeFilterProvider>
+          </WalletProvider>
+        </CurrencyProvider>
+      </AuthProvider>
+    </MotionConfig>
   </StrictMode>
 );

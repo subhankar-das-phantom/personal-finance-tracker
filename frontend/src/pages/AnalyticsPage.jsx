@@ -13,16 +13,14 @@ import { useCurrency } from '../context/CurrencyContext';
 import { formatCurrency } from '../utils/currency';
 import Button from '../components/common/Button';
 import WalletSelector from '../components/WalletSelector';
-import WalletManagementModal from '../components/WalletManagementModal';
-import TransferModal from '../components/TransferModal';
 import { useWallet } from '../context/WalletContext';
 
-const PIE_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#64748b'];
+const PIE_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#6366f1', '#06b6d4', '#64748b'];
 
 const CustomChartTooltip = ({ active, payload, label, currency }) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-[#0e131f] border border-white/10 rounded-xl p-3 shadow-2xl text-xs text-white backdrop-blur-md">
+      <div className="bg-[#0e131f] border border-white/10 rounded-xl p-3 shadow-lg text-xs text-white">
         <p className="font-semibold text-slate-300 mb-1.5 pb-1 border-b border-white/10">{label}</p>
         {payload.map((entry, index) => (
           <div key={`item-${index}`} className="flex items-center justify-between gap-4 py-0.5">
@@ -30,7 +28,7 @@ const CustomChartTooltip = ({ active, payload, label, currency }) => {
               <span className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.color || entry.fill }} />
               {entry.name}:
             </span>
-            <span className="font-mono font-bold text-white">
+            <span className="font-mono font-bold tabular-nums text-white">
               {formatCurrency(entry.value, currency.locale, currency.code)}
             </span>
           </div>
@@ -45,12 +43,12 @@ const CustomPieTooltip = ({ active, payload, currency }) => {
   if (active && payload && payload.length) {
     const data = payload[0];
     return (
-      <div className="bg-[#0e131f] border border-white/10 rounded-xl p-3 shadow-2xl text-xs text-white backdrop-blur-md">
+      <div className="bg-[#0e131f] border border-white/10 rounded-xl p-3 shadow-lg text-xs text-white">
         <div className="flex items-center gap-2 mb-1">
           <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: data.payload.fill || data.color }} />
           <span className="font-semibold text-slate-200">{data.name}</span>
         </div>
-        <div className="font-mono font-bold text-base text-white">
+        <div className="font-mono font-bold tabular-nums text-base text-white">
           {formatCurrency(data.value, currency.locale, currency.code)}
         </div>
       </div>
@@ -354,11 +352,6 @@ const AnalyticsPage = () => {
   const {
     activeWalletId,
     summary,
-    isManageWalletsOpen,
-    setIsManageWalletsOpen,
-    isTransferModalOpen,
-    setIsTransferModalOpen,
-    refreshAllFinancialData,
   } = useWallet();
 
   const analyticsEndpoint = token
@@ -367,7 +360,13 @@ const AnalyticsPage = () => {
       : 'transactions/analytics'
     : null;
 
-  const { data: analyticsDataRaw, error: analyticsError, isLoading: isAnalyticsLoading } = useApi(analyticsEndpoint);
+  const {
+    data: analyticsDataRaw,
+    error: analyticsError,
+    isLoading: isAnalyticsLoading,
+    isValidating: isAnalyticsValidating,
+    mutate: mutateAnalytics,
+  } = useApi(analyticsEndpoint);
   const analyticsData = analyticsDataRaw || null;
   const isLoading = isAnalyticsLoading;
   const error = analyticsError ? 'Failed to load analytics. Please try again.' : '';
@@ -375,20 +374,13 @@ const AnalyticsPage = () => {
   const [timeframe, setTimeframe] = useState('6m');
   const [chartType, setChartType] = useState('bar');
   const [selectedDomain, setSelectedDomain] = useState('all');
-  const [isRerunningTelemetry, setIsRerunningTelemetry] = useState(false);
-  const [telemetryTimestamp, setTelemetryTimestamp] = useState(() =>
-    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-  );
 
-  const handleRerunTelemetry = () => {
-    setIsRerunningTelemetry(true);
-    setTimeout(() => {
-      setIsRerunningTelemetry(false);
-      setTelemetryTimestamp(
-        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      );
-    }, 650);
-  };
+  const formattedReportTime = useMemo(() => {
+    if (!analyticsData?.reportDate) return null;
+    const d = new Date(analyticsData.reportDate);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }, [analyticsData?.reportDate]);
 
   const navigate = useNavigate();
 
@@ -467,13 +459,16 @@ const AnalyticsPage = () => {
   if (error) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-[#080b11] pt-24 px-6 flex items-center justify-center">
-        <div className="bg-white dark:bg-[#10141e] rounded-2xl border border-slate-200 dark:border-white/[0.07] p-8 text-center max-w-md shadow-2xl">
+        <div className="bg-white dark:bg-[#10141e] rounded-2xl border border-slate-200 dark:border-white/[0.07] p-8 text-center max-w-md shadow-lg">
           <p className="text-base font-semibold text-slate-900 dark:text-white mb-4">{error}</p>
           <button
-            onClick={() => window.location.reload()}
-            className="inline-flex items-center px-4 py-2 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-500 transition-colors shadow-lg shadow-blue-600/20"
+            type="button"
+            onClick={() => mutateAnalytics()}
+            disabled={isAnalyticsValidating}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-500 disabled:opacity-60 transition-colors"
           >
-            Retry
+            <RefreshCw className={`w-4 h-4 ${isAnalyticsValidating ? 'animate-spin' : ''}`} />
+            <span>{isAnalyticsValidating ? 'Retrying...' : 'Retry'}</span>
           </button>
         </div>
       </div>
@@ -552,10 +547,10 @@ const AnalyticsPage = () => {
                     type="button"
                     key={item.key}
                     onClick={() => setTimeframe(item.key)}
-                    className={`flex-1 sm:flex-initial min-h-[34px] h-8 sm:h-9 px-2.5 text-xs rounded-lg font-medium transition-all duration-150 whitespace-nowrap cursor-pointer flex items-center justify-center ${
+                    className={`flex-1 sm:flex-initial min-h-[34px] h-8 sm:h-9 px-2.5 text-xs rounded-lg transition-colors duration-150 whitespace-nowrap cursor-pointer flex items-center justify-center ${
                       timeframe === item.key
-                        ? 'bg-blue-600 text-white font-semibold shadow-xs'
-                        : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-white/5'
+                        ? 'bg-white dark:bg-[#1a2233] text-slate-900 dark:text-white font-semibold border border-slate-200/80 dark:border-white/10'
+                        : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white font-medium border border-transparent'
                     }`}
                   >
                     {item.label}
@@ -567,10 +562,10 @@ const AnalyticsPage = () => {
                 <button
                   type="button"
                   onClick={() => setChartType('bar')}
-                  className={`flex-1 sm:flex-initial min-h-[34px] h-8 sm:h-9 px-2.5 text-xs rounded-lg font-medium transition-all duration-150 whitespace-nowrap cursor-pointer flex items-center justify-center ${
+                  className={`flex-1 sm:flex-initial min-h-[34px] h-8 sm:h-9 px-2.5 text-xs rounded-lg transition-colors duration-150 whitespace-nowrap cursor-pointer flex items-center justify-center ${
                     chartType === 'bar'
-                      ? 'bg-white dark:bg-[#161c2b] text-slate-900 dark:text-white font-semibold shadow-xs border border-slate-200 dark:border-white/10'
-                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-white dark:bg-[#1a2233] text-slate-900 dark:text-white font-semibold border border-slate-200/80 dark:border-white/10'
+                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white font-medium border border-transparent'
                   }`}
                 >
                   <span className="sm:hidden">Bars</span>
@@ -579,10 +574,10 @@ const AnalyticsPage = () => {
                 <button
                   type="button"
                   onClick={() => setChartType('area')}
-                  className={`flex-1 sm:flex-initial min-h-[34px] h-8 sm:h-9 px-2.5 text-xs rounded-lg font-medium transition-all duration-150 whitespace-nowrap cursor-pointer flex items-center justify-center ${
+                  className={`flex-1 sm:flex-initial min-h-[34px] h-8 sm:h-9 px-2.5 text-xs rounded-lg transition-colors duration-150 whitespace-nowrap cursor-pointer flex items-center justify-center ${
                     chartType === 'area'
-                      ? 'bg-white dark:bg-[#161c2b] text-slate-900 dark:text-white font-semibold shadow-xs border border-slate-200 dark:border-white/10'
-                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-white dark:bg-[#1a2233] text-slate-900 dark:text-white font-semibold border border-slate-200/80 dark:border-white/10'
+                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white font-medium border border-transparent'
                   }`}
                 >
                   <span className="sm:hidden">Net Balance</span>
@@ -747,7 +742,7 @@ const AnalyticsPage = () => {
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200 dark:border-white/5 flex items-center justify-center text-purple-500">
+                      <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200 dark:border-white/5 flex items-center justify-center text-amber-500">
                         <PieIcon className="w-4 h-4" />
                       </div>
                       <div>
@@ -793,7 +788,7 @@ const AnalyticsPage = () => {
                         <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }} />
                         <span className="text-slate-600 dark:text-zinc-300 truncate font-medium">{item.category}</span>
                       </div>
-                      <span className="font-mono font-bold text-slate-900 dark:text-white ml-2 flex-shrink-0">
+                      <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white ml-2 flex-shrink-0">
                         {formatCurrency(item.amount, currency.locale, currency.code)}
                       </span>
                     </div>
@@ -803,249 +798,246 @@ const AnalyticsPage = () => {
             </div>
           </div>
 
-          {/* Automated Intelligence & Quantitative Diagnostics Engine */}
-          <div>
-            <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-4 sm:p-6 shadow-xs">
-              
-              {/* Header: Title + Telemetry Status + Re-run Diagnostic Button */}
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
-                <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500 flex-shrink-0 mt-0.5">
-                    <Gauge className="w-4.5 h-4.5 text-blue-500" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                        Financial Health & Smart Insights
-                      </h3>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                        {diagnosticReport.models.length} Insights
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                      Savings, spending pace, cash buffer, and habits at a glance.
-                    </p>
-                  </div>
+          {/* Financial Health & Smart Insights */}
+          <section className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-6 shadow-xs">
+            {/* Header: Title + Real Timestamp + Refresh Action */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500 flex-shrink-0 mt-0.5">
+                  <Gauge className="w-4.5 h-4.5 text-blue-500" />
                 </div>
-
-                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                  <div className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-zinc-500 px-2.5 h-8 sm:h-9 inline-flex items-center rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200 dark:border-white/5">
-                    Updated {telemetryTimestamp}
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                      Financial Health & Smart Insights
+                    </h3>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      {diagnosticReport.models.length} Insights
+                    </span>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={handleRerunTelemetry}
-                    disabled={isRerunningTelemetry}
-                    className="min-h-[34px] h-8 sm:h-9 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-70 text-white font-semibold text-xs transition-colors shadow-xs active:scale-[0.98] cursor-pointer"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isRerunningTelemetry ? 'animate-spin' : ''}`} />
-                    <span>{isRerunningTelemetry ? 'Analyzing...' : 'Refresh Insights'}</span>
-                  </button>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                    Savings, spending pace, cash buffer, and habits at a glance.
+                  </p>
                 </div>
               </div>
 
-              {/* Composite Financial Health Meter Banner */}
-              <div className="mt-4 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-50 via-slate-50 to-blue-50/30 dark:from-[#0b0e17] dark:via-[#0e1322] dark:to-[#0c192c] border border-slate-200/80 dark:border-white/[0.07]">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-11 h-11 rounded-2xl bg-white dark:bg-[#161c2b] border border-slate-200 dark:border-white/10 flex items-center justify-center flex-shrink-0 shadow-sm">
-                      <Gauge className="w-5 h-5 text-blue-500" />
+              <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                {formattedReportTime && (
+                  <div className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-zinc-500 px-2.5 h-8 sm:h-9 inline-flex items-center rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200 dark:border-white/5">
+                    Synced {formattedReportTime}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => mutateAnalytics()}
+                  disabled={isAnalyticsValidating}
+                  className="min-h-[34px] h-8 sm:h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-70 text-white font-semibold text-xs transition-colors cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isAnalyticsValidating ? 'animate-spin' : ''}`} />
+                  <span>{isAnalyticsValidating ? 'Refreshing...' : 'Refresh Insights'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Flat Health Score & 4-Cell Summary Strip */}
+            <div className="py-5 border-b border-slate-100 dark:border-white/[0.06] space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                <div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
+                      {diagnosticReport.healthScore}
+                    </span>
+                    <span className="text-xs font-mono tabular-nums text-slate-400">/ 100</span>
+                    <span
+                      className={`ml-1 text-[11px] font-bold px-2 py-0.5 rounded-md border uppercase tracking-wider ${
+                        diagnosticReport.healthScore >= 80
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                          : diagnosticReport.healthScore >= 65
+                          ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                          : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                      }`}
+                    >
+                      {diagnosticReport.healthScore >= 80
+                        ? 'Great Shape'
+                        : diagnosticReport.healthScore >= 65
+                        ? 'Steady'
+                        : 'Needs Attention'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+                    Composite score across savings, pace, buffer, and consistency.
+                  </p>
+                </div>
+
+                {/* Flat 4-Cell Summary Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-white/[0.06] border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-100 dark:border-white/[0.06]">
+                  <div className="py-1.5 sm:py-0 sm:px-4 first:sm:pl-0">
+                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 uppercase font-semibold tracking-wider block">
+                      Savings Rate
+                    </span>
+                    <span className="text-sm font-mono font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      {periods?.thisMonth?.income > 0
+                        ? `${(((periods.thisMonth.income - periods.thisMonth.expense) / periods.thisMonth.income) * 100).toFixed(1)}%`
+                        : '0.0%'}
+                    </span>
+                  </div>
+                  <div className="py-1.5 sm:py-0 sm:px-4">
+                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 uppercase font-semibold tracking-wider block">
+                      Daily Spending
+                    </span>
+                    <span className="text-sm font-mono font-bold tabular-nums text-blue-600 dark:text-blue-400">
+                      {formatCurrency((periods?.thisMonth?.expense || 0) / (new Date().getDate() || 1), currency?.locale, currency?.code)}/d
+                    </span>
+                  </div>
+                  <div className="py-1.5 sm:py-0 sm:px-4">
+                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 uppercase font-semibold tracking-wider block">
+                      Buffer
+                    </span>
+                    <span className="text-sm font-mono font-bold tabular-nums text-slate-900 dark:text-white truncate block">
+                      {diagnosticReport.runwayText || '0 mo'}
+                    </span>
+                  </div>
+                  <div className="py-1.5 sm:py-0 sm:px-4 last:sm:pr-0">
+                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 uppercase font-semibold tracking-wider block">
+                      Habit
+                    </span>
+                    <span className="text-sm font-mono font-bold tabular-nums text-cyan-600 dark:text-cyan-400 truncate block">
+                      {diagnosticReport.streakText || 'Consistent'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Clean Progress Bar */}
+              <div className="w-full bg-slate-200/70 dark:bg-white/10 rounded-full h-1.5 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    diagnosticReport.healthScore >= 80
+                      ? 'bg-emerald-500'
+                      : diagnosticReport.healthScore >= 65
+                      ? 'bg-blue-500'
+                      : 'bg-amber-500'
+                  }`}
+                  style={{ width: `${diagnosticReport.healthScore}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Domain Filter Ribbon */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2.5 border-b border-slate-100 dark:border-white/[0.06] text-xs">
+              {[
+                { id: 'all', label: `All (${diagnosticReport.models.length})` },
+                { id: 'growth', label: 'Savings' },
+                { id: 'velocity', label: 'Pace' },
+                { id: 'risk', label: 'Categories' },
+                { id: 'dynamics', label: 'Cash Flow' },
+                { id: 'runway', label: 'Buffer' },
+                { id: 'trajectory', label: 'Habit' },
+              ].map((tab) => (
+                <button
+                  type="button"
+                  key={tab.id}
+                  onClick={() => setSelectedDomain(tab.id)}
+                  className={`min-h-[34px] h-8 sm:h-9 px-2.5 text-xs rounded-lg whitespace-nowrap transition-colors duration-150 cursor-pointer shrink-0 flex items-center justify-center ${
+                    selectedDomain === tab.id
+                      ? 'bg-slate-100 dark:bg-[#1a2233] text-slate-900 dark:text-white font-semibold border border-slate-200/80 dark:border-white/10'
+                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/60 dark:hover:bg-white/5 font-medium border border-transparent'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Flat Insights Grid (Zero Nested Cards) */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5 pt-5">
+              {filteredModels.map((item) => {
+                const isOptimal = item.tone === 'optimal';
+                const isPositive = item.tone === 'positive';
+                const isCaution = item.tone === 'caution';
+
+                const badgeClass = isOptimal
+                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                  : isPositive
+                  ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                  : isCaution
+                  ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                  : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20';
+
+                const metricTextClass = isOptimal
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : isPositive
+                  ? 'text-blue-600 dark:text-blue-400'
+                  : isCaution
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-rose-600 dark:text-rose-400';
+
+                const IconComp = isOptimal
+                  ? CheckCircle2
+                  : isPositive
+                  ? ShieldCheck
+                  : isCaution
+                  ? AlertTriangle
+                  : ShieldAlert;
+
+                const statusLabel = isOptimal ? 'Healthy' : isPositive ? 'Good' : isCaution ? 'Notice' : 'Attention';
+
+                return (
+                  <div
+                    key={item.id}
+                    className="pt-3.5 border-t border-slate-100 dark:border-white/[0.06] flex flex-col justify-between gap-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                        {item.badge}
+                      </span>
+
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 uppercase tracking-wider ${badgeClass}`}>
+                        <IconComp className="w-2.5 h-2.5" />
+                        {statusLabel}
+                      </span>
                     </div>
+
                     <div>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900 dark:text-white">
-                          {diagnosticReport.healthScore}
-                        </span>
-                        <span className="text-xs font-mono text-slate-400">/ 100</span>
-                        <span className="ml-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 uppercase tracking-wider">
-                          {diagnosticReport.healthScore >= 80 ? 'Great Shape' : diagnosticReport.healthScore >= 65 ? 'Steady' : 'Needs Attention'}
-                        </span>
+                      <div className={`text-lg sm:text-xl font-extrabold font-mono tracking-tight tabular-nums ${metricTextClass}`}>
+                        {item.metric}
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                        Composite score across savings, pace, buffer, and consistency.
+                      <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+                        {item.title}
+                      </h4>
+                      <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed mt-1">
+                        {item.summary}
                       </p>
                     </div>
                   </div>
+                );
+              })}
+            </div>
+          </section>
 
-                  {/* 4 Mini Metrics */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-200/60 dark:border-white/[0.06]">
-                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-[#161c2b]/80 border border-slate-200/60 dark:border-white/5">
-                      <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider block">Savings Rate</span>
-                      <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                        {periods?.thisMonth?.income > 0 ? `${((periods.thisMonth.income - periods.thisMonth.expense) / periods.thisMonth.income * 100).toFixed(1)}%` : '0.0%'}
-                      </span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-[#161c2b]/80 border border-slate-200/60 dark:border-white/5">
-                      <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider block">Daily Spending</span>
-                      <span className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400">
-                        {formatCurrency((periods?.thisMonth?.expense || 0) / (new Date().getDate() || 1), currency?.locale, currency?.code)}/d
-                      </span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-[#161c2b]/80 border border-slate-200/60 dark:border-white/5">
-                      <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider block">Buffer</span>
-                      <span className="text-xs font-mono font-bold text-purple-600 dark:text-purple-400 truncate block">
-                        {diagnosticReport.runwayText || '0 mo'}
-                      </span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-[#161c2b]/80 border border-slate-200/60 dark:border-white/5">
-                      <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider block">Habit</span>
-                      <span className="text-xs font-mono font-bold text-cyan-600 dark:text-cyan-400 truncate block">
-                        {diagnosticReport.streakText || 'Consistent'}
-                      </span>
-                    </div>
-                  </div>
+          {/* Period Performance Breakdown */}
+          <section className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-6 shadow-xs">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-white/[0.06]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500">
+                  <Scale className="w-3.5 h-3.5" />
                 </div>
-
-                {/* Progress bar */}
-                <div className="w-full bg-slate-200/70 dark:bg-white/10 rounded-full h-2 mt-3.5 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-blue-500 via-emerald-500 to-cyan-400 rounded-full transition-all duration-700 shadow-sm"
-                    style={{ width: `${diagnosticReport.healthScore}%` }}
-                  />
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Period Performance Breakdown</h3>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">Direct period-over-period cashflow reconciliation</p>
                 </div>
-              </div>
-
-              {/* Domain Filter Ribbon */}
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2.5 mt-3.5 border-b border-slate-100 dark:border-white/[0.06] text-xs">
-                {[
-                  { id: 'all', label: `All (${diagnosticReport.models.length})` },
-                  { id: 'growth', label: 'Savings' },
-                  { id: 'velocity', label: 'Pace' },
-                  { id: 'risk', label: 'Categories' },
-                  { id: 'dynamics', label: 'Cash Flow' },
-                  { id: 'runway', label: 'Buffer' },
-                  { id: 'trajectory', label: 'Habit' },
-                ].map((tab) => (
-                  <button
-                    type="button"
-                    key={tab.id}
-                    onClick={() => setSelectedDomain(tab.id)}
-                    className={`min-h-[34px] h-8 sm:h-9 px-2.5 text-xs rounded-lg font-medium whitespace-nowrap transition-all duration-150 cursor-pointer shrink-0 flex items-center justify-center ${
-                      selectedDomain === tab.id
-                        ? 'bg-blue-600 text-white font-semibold shadow-xs'
-                        : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Financial Health Insights Cards Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-4">
-                {filteredModels.map((item) => {
-                  const isOptimal = item.tone === 'optimal';
-                  const isPositive = item.tone === 'positive';
-                  const isCaution = item.tone === 'caution';
-
-                  const borderClass = isOptimal
-                    ? 'border-emerald-500/25 dark:border-emerald-500/20 hover:border-emerald-500/40'
-                    : isPositive
-                    ? 'border-blue-500/25 dark:border-blue-500/20 hover:border-blue-500/40'
-                    : isCaution
-                    ? 'border-amber-500/25 dark:border-amber-500/20 hover:border-amber-500/40'
-                    : 'border-rose-500/25 dark:border-rose-500/20 hover:border-rose-500/40';
-
-                  const badgeClass = isOptimal
-                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                    : isPositive
-                    ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
-                    : isCaution
-                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                    : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20';
-
-                  const metricTextClass = isOptimal
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : isPositive
-                    ? 'text-blue-600 dark:text-blue-400'
-                    : isCaution
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : 'text-rose-600 dark:text-rose-400';
-
-                  const IconComp = isOptimal
-                    ? CheckCircle2
-                    : isPositive
-                    ? ShieldCheck
-                    : isCaution
-                    ? AlertTriangle
-                    : ShieldAlert;
-
-                  const statusLabel = isOptimal ? 'Healthy' : isPositive ? 'Good' : isCaution ? 'Notice' : 'Attention';
-
-                  return (
-                    <div
-                      key={item.id}
-                      className={`p-4 rounded-2xl bg-slate-50/70 dark:bg-[#0c101a] border ${borderClass} transition-colors duration-150 flex flex-col justify-between gap-2.5`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                          {item.badge}
-                        </span>
-
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 uppercase tracking-wider ${badgeClass}`}>
-                          <IconComp className="w-2.5 h-2.5" />
-                          {statusLabel}
-                        </span>
-                      </div>
-
-                      <div>
-                        <div className={`text-lg sm:text-xl font-extrabold font-mono tracking-tight tabular-nums ${metricTextClass}`}>
-                          {item.metric}
-                        </div>
-                        <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mt-0.5">
-                          {item.title}
-                        </h4>
-                        <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed mt-1.5">
-                          {item.summary}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
               </div>
             </div>
-          </div>
 
-          {/* Period Performance Breakdown (Executive 4-Period Grid) */}
-          <div>
-            <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-6 shadow-xs">
-              <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-white/[0.06]">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500">
-                    <Scale className="w-3.5 h-3.5" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">Period Performance Breakdown</h3>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400">Direct period-over-period cashflow reconciliation</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                <ObsidianPeriodStat title="All Time Cumulative" period={periods.allTime} currency={currency} />
-                <ObsidianPeriodStat title="This Year YTD" period={periods.thisYear} currency={currency} />
-                <ObsidianPeriodStat title="This Month" period={periods.thisMonth} currency={currency} />
-                <ObsidianPeriodStat title="Last Month" period={periods.lastMonth} currency={currency} />
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-white/[0.06]">
+              <ObsidianPeriodStat title="All Time Cumulative" period={periods.allTime} currency={currency} />
+              <ObsidianPeriodStat title="This Year YTD" period={periods.thisYear} currency={currency} />
+              <ObsidianPeriodStat title="This Month" period={periods.thisMonth} currency={currency} />
+              <ObsidianPeriodStat title="Last Month" period={periods.lastMonth} currency={currency} />
             </div>
-          </div>
+          </section>
         </div>
-
-        {/* Wallet Management Modal */}
-        <WalletManagementModal
-          isOpen={isManageWalletsOpen}
-          onClose={() => setIsManageWalletsOpen(false)}
-        />
-
-        {/* Transfer Modal */}
-        <TransferModal
-          isOpen={isTransferModalOpen}
-          onClose={() => setIsTransferModalOpen(false)}
-          onSuccess={() => {
-            refreshAllFinancialData();
-          }}
-        />
       </div>
     </div>
   );
@@ -1095,24 +1087,24 @@ const ObsidianStatCard = ({ label, value, currency, icon, trendLabel, badgeText,
 const ObsidianPeriodStat = ({ title, period, currency }) => {
   const { income = 0, expense = 0, netBalance = 0 } = period || {};
   return (
-    <div className="rounded-xl border border-slate-100 dark:border-white/[0.06] p-3.5 bg-slate-50/70 dark:bg-[#0b0e17]">
+    <div className="py-3 sm:py-0 sm:px-4 first:sm:pl-0 last:sm:pr-0">
       <p className="text-xs font-bold text-slate-800 dark:text-zinc-200 mb-2">{title}</p>
-      <div className="space-y-1.5 text-xs font-mono">
+      <div className="space-y-1.5 text-xs font-mono tabular-nums">
         <div className="flex items-center justify-between text-slate-600 dark:text-zinc-400">
           <span>Inflow:</span>
-          <span className="font-bold text-emerald-600 dark:text-emerald-400">
+          <span className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
             {formatCurrency(income, currency.locale, currency.code)}
           </span>
         </div>
         <div className="flex items-center justify-between text-slate-600 dark:text-zinc-400">
           <span>Outflow:</span>
-          <span className="font-bold text-rose-600 dark:text-rose-400">
+          <span className="font-bold tabular-nums text-rose-600 dark:text-rose-400">
             {formatCurrency(expense, currency.locale, currency.code)}
           </span>
         </div>
-        <div className="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-white/[0.06]">
+        <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-white/[0.06]">
           <span className="text-slate-700 dark:text-zinc-300 font-semibold">Net:</span>
-          <span className={`font-extrabold ${netBalance >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-rose-600 dark:text-rose-400'}`}>
+          <span className={`font-extrabold tabular-nums ${netBalance >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-rose-600 dark:text-rose-400'}`}>
             {formatCurrency(netBalance, currency.locale, currency.code)}
           </span>
         </div>

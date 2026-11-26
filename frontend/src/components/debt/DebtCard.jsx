@@ -21,6 +21,10 @@ export const DebtCard = ({
   onViewSchedule,
   onEdit,
   onDelete,
+  isConfirmingDelete = false,
+  isDeleting = false,
+  onConfirmDelete,
+  onCancelDelete,
 }) => {
   const { currency } = useCurrency();
 
@@ -136,7 +140,7 @@ export const DebtCard = ({
             <button
               type="button"
               onClick={() => onDelete(debt)}
-              className="w-9 h-9 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer flex items-center justify-center"
+              className="w-9 h-9 rounded-xl text-rose-500/80 dark:text-rose-400/80 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer flex items-center justify-center"
               title="Delete loan"
               aria-label="Delete loan"
             >
@@ -174,8 +178,8 @@ export const DebtCard = ({
                   isSettled
                     ? 'bg-emerald-500'
                     : isBorrow
-                    ? 'bg-gradient-to-r from-blue-600 to-cyan-500'
-                    : 'bg-gradient-to-r from-emerald-500 to-teal-400'
+                    ? 'bg-blue-600'
+                    : 'bg-emerald-500'
                 }`}
                 style={{ width: `${progressPercent}%` }}
               />
@@ -196,11 +200,11 @@ export const DebtCard = ({
         <div className="grid grid-cols-2 gap-3 text-xs py-2.5 border-t border-slate-100 dark:border-white/[0.06]">
           <div className="min-w-0">
             <span className="text-[10px] text-slate-400 dark:text-zinc-500 uppercase font-mono block mb-0.5">
-              {isGoldLoan ? 'Monthly Interest' : debt.isEmi ? 'Monthly EMI' : 'Principal'}
+              {isGoldLoan ? 'Interest Paid' : debt.isEmi ? 'Monthly EMI' : 'Principal'}
             </span>
             <span className="font-semibold font-mono tabular-nums text-slate-700 dark:text-zinc-200 truncate block">
               {isGoldLoan
-                ? formatCurrency(debt.emiAmount, currency)
+                ? formatCurrency(debt.totalPaid || 0, currency)
                 : debt.isEmi
                 ? formatCurrency(debt.emiAmount, currency)
                 : formatCurrency(debt.principalAmount, currency)}
@@ -240,36 +244,62 @@ export const DebtCard = ({
         </div>
       </div>
 
-      {/* ── Action Buttons ── */}
-      <div className="mt-3 pt-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center gap-2">
-        {!isSettled && (
+      {/* ── Action Buttons / Inline Delete Confirmation ── */}
+      {isConfirmingDelete ? (
+        <div className="mt-3 pt-3 border-t border-rose-500/20 flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-rose-600 dark:text-rose-400 truncate">
+            Delete loan &amp; history?
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onCancelDelete}
+              disabled={isDeleting}
+              className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => onConfirmDelete?.(debt)}
+              disabled={isDeleting}
+              className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {isDeleting ? 'Deleting...' : 'Delete'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center gap-2">
+          {!isSettled && (
+            <button
+              type="button"
+              onClick={() => onRecordPayment(debt)}
+              className={`flex-1 min-h-[36px] h-9 px-3 rounded-xl text-xs font-semibold text-white shadow-xs active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                isGoldLoan
+                  ? 'bg-amber-600 hover:bg-amber-500'
+                  : 'bg-blue-600 hover:bg-blue-500'
+              }`}
+            >
+              <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {isGoldLoan ? 'Pay Monthly Interest' : debt.isEmi ? 'Pay EMI' : 'Record Payment'}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={() => onRecordPayment(debt)}
-            className={`flex-1 min-h-[36px] h-9 px-3 rounded-xl text-xs font-semibold text-white shadow-xs active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-              isGoldLoan
-                ? 'bg-amber-600 hover:bg-amber-500'
-                : 'bg-blue-600 hover:bg-blue-500'
+            onClick={() => onViewSchedule(debt)}
+            className={`px-3 min-h-[36px] h-9 rounded-xl text-xs font-semibold border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 text-slate-700 dark:text-zinc-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              isSettled ? 'flex-1' : ''
             }`}
           >
-            <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">
-              {isGoldLoan ? 'Pay Monthly Interest' : debt.isEmi ? 'Pay EMI' : 'Record Payment'}
-            </span>
+            <Receipt className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span className="truncate">Payment History</span>
           </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => onViewSchedule(debt)}
-          className={`px-3 min-h-[36px] h-9 rounded-xl text-xs font-semibold border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 text-slate-700 dark:text-zinc-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-            isSettled ? 'flex-1' : ''
-          }`}
-        >
-          <Receipt className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <span className="truncate">Payment History</span>
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   );
 };

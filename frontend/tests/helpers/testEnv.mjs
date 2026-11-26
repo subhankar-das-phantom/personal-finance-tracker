@@ -109,6 +109,13 @@ export async function loadComponentModule(relativeEntryPath, { mocks = {}, react
     format: 'cjs',
     platform: 'node',
     jsx: reactImpl ? 'transform' : 'automatic',
+    jsxFactory: reactImpl ? 'React.createElement' : undefined,
+    jsxFragment: reactImpl ? 'React.Fragment' : undefined,
+    // Inject React into every module's scope when using classic JSX transform
+    // so files that omit `import React` (automatic JSX) still compile cleanly.
+    banner: reactImpl
+      ? { js: 'const React = require("react");' }
+      : undefined,
     plugins: [plugin],
     logLevel: 'silent',
   });
@@ -275,6 +282,12 @@ export function createReactHarness() {
     return { type, props: mergedProps };
   }
 
+  let _useIdCounter = 0;
+  function useId() {
+    // In SSR/static test context, return a stable deterministic id
+    return `r-${++_useIdCounter}`;
+  }
+
   const ReactImpl = {
     Fragment: FRAGMENT,
     createElement,
@@ -285,6 +298,7 @@ export function createReactHarness() {
     useMemo,
     useCallback,
     useEffect,
+    useId,
   };
   ReactImpl.default = ReactImpl;
 

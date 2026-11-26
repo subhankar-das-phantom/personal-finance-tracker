@@ -133,7 +133,7 @@
 
   .custom-scrollbar {
     scrollbar-width: thin;
-    scrollbar-color: #CBD5E0 transparent;
+    scrollbar-color: #cbd5e1 transparent;
   }
 
   .custom-scrollbar::-webkit-scrollbar {
@@ -146,24 +146,24 @@
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: #CBD5E0;
-    border-radius: 10px;
+    background: #cbd5e1;
+    border-radius: 9999px;
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: #A0AEC0;
+    background: #94a3b8;
   }
 
   .dark .custom-scrollbar {
-    scrollbar-color: #4A5568 transparent;
+    scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
   }
 
   .dark .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: #4A5568;
+    background: rgba(255, 255, 255, 0.16);
   }
 
   .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: #718096;
+    background: rgba(255, 255, 255, 0.28);
   }
 
   /* Screen reader only content */
@@ -180,13 +180,31 @@
   }
 }
 
+::selection {
+  background-color: rgba(37, 99, 235, 0.2);
+  background-color: color-mix(in srgb, var(--primary) 24%, transparent);
+  color: #0f172a;
+}
+
+.dark ::selection {
+  background-color: rgba(59, 130, 246, 0.32);
+  background-color: color-mix(in srgb, var(--primary) 32%, transparent);
+  color: #f8fafc;
+}
+
 html {
-  background-color: #080b11;
-  color: #f1f5f9;
+  background-color: #f8fafc;
+  color: #0f172a;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.16) #080b11;
+  scrollbar-color: #cbd5e1 #f8fafc;
   scrollbar-gutter: stable;
   scroll-behavior: smooth;
+}
+
+html.dark {
+  background-color: #080b11;
+  color: #f1f5f9;
+  scrollbar-color: rgba(255, 255, 255, 0.16) #080b11;
 }
 
 html.dark,
@@ -199,8 +217,8 @@ html:not(.dark) {
 }
 
 body {
-  background-color: #080b11;
-  color: #f1f5f9;
+  background-color: #f8fafc;
+  color: #0f172a;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

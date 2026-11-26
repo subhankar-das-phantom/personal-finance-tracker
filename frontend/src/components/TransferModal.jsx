@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -27,7 +27,7 @@ const TransferModal = ({ isOpen, onClose }) => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const wasOpenRef = React.useRef(false);
+  const wasOpenRef = useRef(false);
 
   // Reset form fields only when modal is first opened
   useEffect(() => {
@@ -69,20 +69,29 @@ const TransferModal = ({ isOpen, onClose }) => {
   }, [isOpen, activeWallets, activeWalletId, fromWalletId, toWalletId]);
 
   useEffect(() => {
-    if (isOpen) {
-      const orig = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = orig;
-      };
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+    const orig = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = orig;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, onClose, isSubmitting]);
 
   const fromWallet = activeWallets.find((w) => w._id === fromWalletId);
   const toWallet = activeWallets.find((w) => w._id === toWalletId);
 
   const numAmount = parseFloat(amount) || 0;
   const isOverdraft = fromWallet && numAmount > 0 && fromWallet.balance < numAmount;
+
+  const locale = currency?.locale || 'en-IN';
+  const defaultCode = currency?.code || 'INR';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -118,10 +127,12 @@ const TransferModal = ({ isOpen, onClose }) => {
         idempotencyKey,
       });
 
-      setSuccess(`Successfully transferred ${formatCurrency(numAmount, currency)} from ${fromWallet?.name} to ${toWallet?.name}!`);
+      setSuccess(
+        `Transferred ${formatCurrency(numAmount, locale, fromWallet?.currency || defaultCode)} from ${fromWallet?.name} to ${toWallet?.name}.`
+      );
       setTimeout(() => {
         onClose();
-      }, 1400);
+      }, 1200);
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Failed to complete transfer');
     } finally {
@@ -138,249 +149,298 @@ const TransferModal = ({ isOpen, onClose }) => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18, ease: "easeOut" }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
             className="fixed inset-0 bg-black/70"
-            onClick={onClose}
+            onClick={() => {
+              if (!isSubmitting) onClose();
+            }}
           />
           {/* Centering Wrapper */}
           <div className="min-h-full flex items-center justify-center p-4 sm:p-6 relative pointer-events-none">
             <Motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="transfer-modal-title"
               initial={{ opacity: 0, scale: 0.97, y: 6 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 6 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-              className="relative w-full max-w-lg bg-white dark:bg-[#10141e] rounded-3xl shadow-2xl border border-slate-200/80 dark:border-white/10 overflow-hidden pointer-events-auto"
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="relative w-full max-w-lg bg-white dark:bg-[#10141e] rounded-2xl border border-slate-200/80 dark:border-white/10 overflow-hidden pointer-events-auto"
               onClick={(e) => e.stopPropagation()}
             >
-        {/* Header */}
-        <div className="px-6 py-5 border-b border-slate-200 dark:border-white/[0.06] flex items-center justify-between bg-slate-50/80 dark:bg-[#161c2b]">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-600/30">
-              <ArrowLeftRight className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">Transfer Funds</h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400">
-                Move money seamlessly between your personal wallets
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 transition-colors flex items-center justify-center cursor-pointer shrink-0"
-            aria-label="Close modal"
-          >
-            <X className="w-4 h-4 pointer-events-none" />
-          </button>
-        </div>
-
-        {/* Feedback Messages */}
-        {error && (
-          <div className="mx-6 mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-sm flex items-start space-x-2">
-            <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {success && (
-          <div className="mx-6 mt-4 p-3 rounded-xl bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-300 text-sm flex items-center space-x-2">
-            <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-            <span>{success}</span>
-          </div>
-        )}
-
-        {/* Form Body */}
-        {activeWallets.length < 2 ? (
-          <div className="p-8 text-center">
-            <Wallet className="w-12 h-12 mx-auto text-gray-400 mb-3" />
-            <h4 className="text-base font-bold text-gray-800 dark:text-gray-200 mb-1">
-              At least two active wallets required
-            </h4>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
-              To transfer money, create another wallet in the wallet management screen.
-            </p>
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-9 px-4 rounded-xl bg-blue-600 text-white text-xs font-semibold shadow hover:bg-blue-700 transition-colors inline-flex items-center justify-center cursor-pointer whitespace-nowrap"
-            >
-              Close
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="p-6 space-y-4">
-            {/* Visual Wallet Transfer Graphic */}
-            <div className="flex flex-col sm:grid sm:grid-cols-11 items-center gap-3 p-3.5 rounded-2xl bg-gray-50/80 dark:bg-gray-800/80 border border-gray-100 dark:border-gray-700">
-              {/* Source Column */}
-              <div className="w-full sm:col-span-5">
-                <label className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                  From Wallet
-                </label>
-                <select
-                  value={fromWalletId}
-                  onChange={(e) => setFromWalletId(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
+              {/* Header */}
+              <div className="px-6 py-4 sm:py-5 border-b border-slate-200 dark:border-white/[0.06] flex items-center justify-between bg-slate-50/80 dark:bg-[#161c2b]">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-blue-600/10 dark:bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-cyan-400 shrink-0">
+                    <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3
+                      id="transfer-modal-title"
+                      className="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate"
+                    >
+                      Transfer Funds
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
+                      Move money between your personal wallets
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={isSubmitting}
+                  className="w-8 h-8 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-lg hover:bg-slate-200/60 dark:hover:bg-white/[0.06] transition-colors flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50"
+                  aria-label="Close modal"
                 >
-                  {activeWallets.map((w) => (
-                    <option key={w._id} value={w._id} disabled={w._id === toWalletId}>
-                      {w.name} ({formatCurrency(w.balance, currency?.locale || 'en-IN', w.currency || 'INR')})
-                    </option>
-                  ))}
-                </select>
-                {fromWallet && (
-                  <div className="text-[10px] text-gray-500 dark:text-gray-400 mt-1 truncate">
-                    Available: <span className="font-semibold text-gray-800 dark:text-gray-200">{formatCurrency(fromWallet.balance, currency?.locale || 'en-IN', fromWallet.currency || 'INR')}</span>
-                  </div>
-                )}
+                  <X className="w-4 h-4 pointer-events-none" aria-hidden="true" />
+                </button>
               </div>
 
-              {/* Arrow Indicator */}
-              <div className="w-full sm:col-span-1 flex justify-center py-0.5 sm:py-0">
-                <div className="w-6 h-6 rounded-full bg-blue-100 dark:bg-gray-700 flex items-center justify-center text-blue-600 dark:text-cyan-400 shadow-sm">
-                  <ArrowRight className="w-3.5 h-3.5 hidden sm:block" />
-                  <ArrowDown className="w-3.5 h-3.5 sm:hidden" />
-                </div>
-              </div>
-
-              {/* Destination Column */}
-              <div className="w-full sm:col-span-5">
-                <label className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                  To Wallet
-                </label>
-                <select
-                  value={toWalletId}
-                  onChange={(e) => setToWalletId(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
+              {/* Feedback Messages */}
+              {error && (
+                <div
+                  role="alert"
+                  className="mx-6 mt-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs sm:text-sm flex items-start gap-2"
                 >
-                  {activeWallets.map((w) => (
-                    <option key={w._id} value={w._id} disabled={w._id === fromWalletId}>
-                      {w.name} ({formatCurrency(w.balance, currency?.locale || 'en-IN', w.currency || 'INR')})
-                    </option>
-                  ))}
-                </select>
-                {toWallet && (
-                  <div className="text-[10px] text-gray-500 dark:text-gray-400 mt-1 truncate">
-                    Current: <span className="font-semibold text-gray-800 dark:text-gray-200">{formatCurrency(toWallet.balance, { code: toWallet.currency })}</span>
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {success && (
+                <div
+                  role="status"
+                  className="mx-6 mt-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm flex items-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{success}</span>
+                </div>
+              )}
+
+              {/* Form Body */}
+              {activeWallets.length < 2 ? (
+                <div className="p-8 text-center">
+                  <Wallet className="w-10 h-10 mx-auto text-slate-400 dark:text-zinc-500 mb-3" aria-hidden="true" />
+                  <h4 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-1">
+                    At least two active wallets required
+                  </h4>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mb-5">
+                    Create another wallet in Manage Wallets before transferring funds.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="h-9 px-4 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-500 transition-colors inline-flex items-center justify-center cursor-pointer whitespace-nowrap"
+                  >
+                    Close
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                  <div className="p-5 sm:p-6 space-y-4">
+                    {/* Source -> Destination Selection */}
+                    <div className="flex flex-col sm:grid sm:grid-cols-11 items-center gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b0e17] border border-slate-200/80 dark:border-white/[0.07]">
+                      {/* Source Column */}
+                      <div className="w-full sm:col-span-5">
+                        <label
+                          htmlFor="transfer-from-wallet"
+                          className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1.5"
+                        >
+                          From Wallet
+                        </label>
+                        <select
+                          id="transfer-from-wallet"
+                          value={fromWalletId}
+                          onChange={(e) => setFromWalletId(e.target.value)}
+                          className="w-full px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141e] text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                        >
+                          {activeWallets.map((w) => (
+                            <option key={w._id} value={w._id} disabled={w._id === toWalletId}>
+                              {w.name} ({formatCurrency(w.balance, locale, w.currency || defaultCode)})
+                            </option>
+                          ))}
+                        </select>
+                        {fromWallet && (
+                          <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1.5 truncate">
+                            Available:{' '}
+                            <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-zinc-200">
+                              {formatCurrency(fromWallet.balance, locale, fromWallet.currency || defaultCode)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Arrow Indicator */}
+                      <div className="w-full sm:col-span-1 flex justify-center py-0.5 sm:py-0">
+                        <div className="w-7 h-7 rounded-full bg-slate-200/70 dark:bg-[#161c2b] border border-slate-300/60 dark:border-white/10 flex items-center justify-center text-blue-600 dark:text-cyan-400">
+                          <ArrowRight className="w-3.5 h-3.5 hidden sm:block" aria-hidden="true" />
+                          <ArrowDown className="w-3.5 h-3.5 sm:hidden" aria-hidden="true" />
+                        </div>
+                      </div>
+
+                      {/* Destination Column */}
+                      <div className="w-full sm:col-span-5">
+                        <label
+                          htmlFor="transfer-to-wallet"
+                          className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1.5"
+                        >
+                          To Wallet
+                        </label>
+                        <select
+                          id="transfer-to-wallet"
+                          value={toWalletId}
+                          onChange={(e) => setToWalletId(e.target.value)}
+                          className="w-full px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141e] text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                        >
+                          {activeWallets.map((w) => (
+                            <option key={w._id} value={w._id} disabled={w._id === fromWalletId}>
+                              {w.name} ({formatCurrency(w.balance, locale, w.currency || defaultCode)})
+                            </option>
+                          ))}
+                        </select>
+                        {toWallet && (
+                          <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1.5 truncate">
+                            Current:{' '}
+                            <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-zinc-200">
+                              {formatCurrency(toWallet.balance, locale, toWallet.currency || defaultCode)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Overdraft Warning Banner */}
+                    {isOverdraft && (
+                      <div
+                        role="status"
+                        className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2"
+                      >
+                        <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                        <span>
+                          Transfer amount ({formatCurrency(numAmount, locale, fromWallet?.currency || defaultCode)}) exceeds the available balance in{' '}
+                          <strong>{fromWallet?.name}</strong>. The balance will become negative.
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Amount & Date */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label
+                          htmlFor="transfer-amount"
+                          className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider"
+                        >
+                          Transfer Amount
+                        </label>
+                        <div className="relative">
+                          <input
+                            id="transfer-amount"
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            required
+                            value={amount}
+                            onChange={(e) => setAmount(e.target.value)}
+                            placeholder="0.00"
+                            className="w-full pl-3.5 pr-12 py-2.5 text-sm font-mono tabular-nums font-semibold rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+                          />
+                          <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono font-semibold text-slate-400 dark:text-zinc-500">
+                            {fromWallet?.currency || defaultCode}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="transfer-date"
+                          className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider"
+                        >
+                          Transfer Date
+                        </label>
+                        <div className="relative">
+                          <input
+                            id="transfer-date"
+                            type="date"
+                            required
+                            value={date}
+                            onChange={(e) => setDate(e.target.value)}
+                            onClick={(e) => {
+                              try {
+                                e.target.showPicker?.();
+                              } catch {
+                                // Ignore unsupported showPicker environments
+                              }
+                            }}
+                            className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white dark:[color-scheme:dark] cursor-pointer focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+                          />
+                          <Calendar className="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Optional Description */}
+                    <div>
+                      <label
+                        htmlFor="transfer-description"
+                        className="block text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-1.5 uppercase tracking-wider"
+                      >
+                        Memo (Optional)
+                      </label>
+                      <input
+                        id="transfer-description"
+                        type="text"
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        placeholder="e.g. Travel fund allocation, ATM withdrawal"
+                        maxLength={500}
+                        className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+                      />
+                    </div>
+
+                    {/* Projected Balances Summary */}
+                    {numAmount > 0 && fromWallet && toWallet && (
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b0e17] border border-slate-200/80 dark:border-white/[0.07] text-xs space-y-1.5">
+                        <div className="flex justify-between text-slate-600 dark:text-zinc-300">
+                          <span>{fromWallet.name} after transfer</span>
+                          <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
+                            {formatCurrency(fromWallet.balance - numAmount, locale, fromWallet.currency || defaultCode)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-slate-600 dark:text-zinc-300">
+                          <span>{toWallet.name} after transfer</span>
+                          <span className="font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                            {formatCurrency(toWallet.balance + numAmount, locale, toWallet.currency || defaultCode)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-500 pt-1.5 border-t border-slate-200/70 dark:border-white/[0.06]">
+                          Internal transfers do not affect net balance, income, or expenses.
+                        </p>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            </div>
 
-            {/* Overdraft Warning Banner */}
-            {isOverdraft && (
-              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 flex items-start space-x-2">
-                <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0 text-amber-600 dark:text-amber-400" />
-                <span>
-                  Notice: Transfer amount ({formatCurrency(numAmount, currency)}) exceeds the available balance in{' '}
-                  <strong>{fromWallet?.name}</strong>. The wallet balance will become negative.
-                </span>
-              </div>
-            )}
-
-            {/* Amount & Date */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                  Transfer Amount *
-                </label>
-                <div className="relative">
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    required
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none font-semibold"
-                  />
-                  <div className="absolute right-3 top-2.5 text-xs font-bold text-gray-400">
-                    {fromWallet?.currency || currency?.code || 'INR'}
+                  {/* Form Actions */}
+                  <div className="px-5 py-4 sm:px-6 bg-slate-50/60 dark:bg-[#161c2b]/60 flex items-center justify-end gap-2.5">
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      disabled={isSubmitting}
+                      className="h-9 px-3.5 text-xs font-semibold rounded-xl text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.06] transition-colors flex items-center justify-center cursor-pointer whitespace-nowrap disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting || !fromWalletId || !toWalletId || numAmount <= 0}
+                      className="h-9 px-4 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-500 text-white transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{isSubmitting ? 'Transferring...' : 'Confirm Transfer'}</span>
+                    </button>
                   </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                  Transfer Date
-                </label>
-                <div className="relative">
-                  <input
-                    type="date"
-                    required
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    onClick={(e) => {
-                      try {
-                        e.target.showPicker?.();
-                      } catch {
-                        // Ignore unsupported showPicker environments
-                      }
-                    }}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:[color-scheme:dark] cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                  <Calendar className="w-4 h-4 text-gray-400 absolute right-3 top-3 pointer-events-none" />
-                </div>
-              </div>
-            </div>
-
-            {/* Optional Description */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                Description / Memo (Optional)
-              </label>
-              <input
-                type="text"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="e.g., Transfer to travel fund, ATM withdrawal, pocket money"
-                maxLength={500}
-                className="w-full px-3.5 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
-              />
-            </div>
-
-            {/* Projected Balances Summary */}
-            {numAmount > 0 && fromWallet && toWallet && (
-              <div className="p-3 rounded-xl bg-blue-50/50 dark:bg-gray-800/50 border border-blue-100 dark:border-gray-700 text-xs space-y-1">
-                <div className="flex justify-between text-gray-600 dark:text-gray-300">
-                  <span>{fromWallet.name} balance after:</span>
-                  <span className="font-bold">
-                    {formatCurrency(fromWallet.balance - numAmount, { code: fromWallet.currency })}
-                  </span>
-                </div>
-                <div className="flex justify-between text-gray-600 dark:text-gray-300">
-                  <span>{toWallet.name} balance after:</span>
-                  <span className="font-bold text-green-600 dark:text-green-400">
-                    {formatCurrency(toWallet.balance + numAmount, { code: toWallet.currency })}
-                  </span>
-                </div>
-                <div className="text-[10px] text-gray-400 pt-1 border-t border-gray-200/50 dark:border-gray-700">
-                  Transfers do not affect your overall net balance or count as expenses/income.
-                </div>
-              </div>
-            )}
-
-            {/* Form Actions */}
-            <div className="flex items-center justify-end space-x-2 pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="h-9 px-3.5 text-xs font-medium rounded-xl text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex items-center justify-center cursor-pointer whitespace-nowrap"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting || !fromWalletId || !toWalletId || numAmount <= 0}
-                className="h-9 px-4 text-xs font-semibold rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white shadow-md transition-all disabled:opacity-50 flex items-center justify-center space-x-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <ArrowLeftRight className="w-3.5 h-3.5" />
-                <span>{isSubmitting ? 'Transferring...' : 'Confirm Transfer'}</span>
-              </button>
-            </div>
-          </form>
-        )}
+                </form>
+              )}
             </Motion.div>
           </div>
         </div>

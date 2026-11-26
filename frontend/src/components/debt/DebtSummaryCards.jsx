@@ -36,7 +36,6 @@ export const DebtSummaryCards = ({ summary, isLoading = false }) => {
   const cards = [
     {
       title: 'Total Debt Owed',
-      subtitle: 'Money you owe (Liabilities)',
       amount: borrowed.totalRemaining,
       badge: `${borrowed.activeCount} active`,
       badgeVariant: 'danger',
@@ -46,7 +45,6 @@ export const DebtSummaryCards = ({ summary, isLoading = false }) => {
     },
     {
       title: 'Money Owed to You',
-      subtitle: 'Money you lent (Receivables)',
       amount: lent.totalRemaining,
       badge: `${lent.activeCount} active`,
       badgeVariant: 'success',
@@ -56,7 +54,6 @@ export const DebtSummaryCards = ({ summary, isLoading = false }) => {
     },
     {
       title: 'Monthly EMI Due',
-      subtitle: 'Active monthly installments',
       amount: monthlyEmi,
       badge: `${activeEmiCount} active EMIs`,
       badgeVariant: 'info',
@@ -66,7 +63,6 @@ export const DebtSummaryCards = ({ summary, isLoading = false }) => {
     },
     {
       title: overdueCount > 0 ? 'Overdue Debts' : 'Net Loan Balance',
-      subtitle: overdueCount > 0 ? 'Immediate action required' : "What you're owed minus what you owe",
       amount: overdueCount > 0 ? totalOverdue : netBalance,
       badge: overdueCount > 0 ? `${overdueCount} overdue` : netBalance >= 0 ? 'Net Positive' : 'Net Negative',
       badgeVariant: overdueCount > 0 ? 'danger' : netBalance >= 0 ? 'success' : 'warning',
