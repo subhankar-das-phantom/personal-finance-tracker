@@ -92,6 +92,7 @@ const transactionsRouter = require('./routes/transactions');
 const budgetRouter = require('./routes/budget');
 const walletsRouter = require('./routes/wallets');
 const transfersRouter = require('./routes/transfers');
+const debtsRouter = require('./routes/debts');
 
 app.use('/api/users', usersRouter);
 app.use('/api/transactions', transactionsRouter);
@@ -99,6 +100,7 @@ app.use('/api/budgetGoals', budgetRouter);
 app.use('/api/budget', budgetRouter);
 app.use('/api/wallets', walletsRouter);
 app.use('/api/transfers', transfersRouter);
+app.use('/api/debts', debtsRouter);
 
 // Health route (keep outside /api so limiter skip works)
 app.get('/health', (req, res) => {
@@ -122,6 +124,7 @@ app.get('/', (req, res) => {
       budget: '/api/budget',
       wallets: '/api/wallets',
       transfers: '/api/transfers',
+      debts: '/api/debts',
       health: '/health',
     },
   });

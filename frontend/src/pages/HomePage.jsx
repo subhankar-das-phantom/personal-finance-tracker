@@ -1,25 +1,26 @@
 import React, { useState, useEffect, useContext, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
-import { useApi, globalMutate } from "../hooks/useApi";
+import { useApi } from "../hooks/useApi";
 import { motion, AnimatePresence } from "framer-motion";
+
+const MotionDiv = motion.div;
 import {
   Plus,
   TrendingUp,
   TrendingDown,
-  Calendar,
   Target,
   PieChart,
   BarChart3,
   RefreshCw,
-  Filter,
-  Download,
-  AlertCircle,
-  CheckCircle,
   Wallet,
+  Globe,
   ArrowLeftRight,
   Settings,
   CreditCard,
+  ArrowUpRight,
+  ArrowDownRight,
+  ArrowRight,
 } from "lucide-react";
 
 const CATEGORY_COLORS = [
@@ -31,25 +32,19 @@ const CATEGORY_COLORS = [
   "#06b6d4", // cyan
 ];
 
-
-
 import Chart from "../components/Chart";
 import TransactionList from "../components/TransactionList";
 import TransactionForm from "../components/TransactionForm";
-import BudgetForm from "../components/BudgetForm";
 import WalletSelector from "../components/WalletSelector";
-import WalletManagementModal from "../components/WalletManagementModal";
-import TransferModal from "../components/TransferModal";
 import { AuthContext } from "../context/AuthContext";
 import { useCurrency } from "../context/CurrencyContext";
 import { useTimeFilter } from "../context/TimeFilterContext";
 import { useWallet } from "../context/WalletContext";
 import { formatCurrency } from "../utils/currency";
-import Button from "../components/common/Button";
 import Card from "../components/common/Card";
 
 const HomePage = () => {
-  const { token, user } = useContext(AuthContext);
+  const { token } = useContext(AuthContext);
   const { timeFilter, setTimeFilter } = useTimeFilter();
   const {
     activeWalletId,
@@ -57,9 +52,7 @@ const HomePage = () => {
     activeWallet,
     setActiveWalletId,
     summary,
-    isManageWalletsOpen,
     setIsManageWalletsOpen,
-    isTransferModalOpen,
     setIsTransferModalOpen,
     refreshAllFinancialData,
   } = useWallet();
@@ -86,7 +79,6 @@ const HomePage = () => {
   const {
     data: allTransactionsRaw,
     isLoading: isLoadingTransactions,
-    mutate: mutateTransactions,
     isValidating: isValidatingTransactions,
   } = useApi(transactionsEndpoint);
 
@@ -111,11 +103,10 @@ const HomePage = () => {
 
   const budgetProgress = budgetProgressRaw || null;
 
-  const allTransactions = Array.isArray(
-    allTransactionsRaw?.transactions || allTransactionsRaw
-  )
-    ? allTransactionsRaw?.transactions || allTransactionsRaw
-    : [];
+  const allTransactions = useMemo(() => {
+    const raw = allTransactionsRaw?.transactions || allTransactionsRaw;
+    return Array.isArray(raw) ? raw : [];
+  }, [allTransactionsRaw]);
 
   const recentTransactions = allTransactions.slice(0, 5);
 
@@ -146,85 +137,23 @@ const HomePage = () => {
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [editTransaction, setEditTransaction] = useState(null);
-  const [showBudgetForm, setShowBudgetForm] = useState(false);
-  const [editingBudgetGoal, setEditingBudgetGoal] = useState(null);
 
   // Prevent background scroll jitter when modal is open
   useEffect(() => {
-    if (showAddForm || showBudgetForm) {
+    if (showAddForm) {
       const orig = document.body.style.overflow;
       document.body.style.overflow = "hidden";
       return () => {
         document.body.style.overflow = orig;
       };
     }
-  }, [showAddForm, showBudgetForm]);
-
-  // Animation variants
-  const containerVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: {
-        duration: 0.6,
-        staggerChildren: 0.1,
-      },
-    },
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { duration: 0.4 },
-    },
-  };
-
-  // Notification helper
-  const showNotification = (message, type = "info") => {
-    const notification = document.createElement("div");
-    notification.className = `fixed top-4 right-4 z-50 p-4 rounded-lg shadow-lg max-w-sm transform transition-all duration-300 ${
-      type === "success"
-        ? "bg-green-500 text-white"
-        : type === "error"
-        ? "bg-red-500 text-white"
-        : type === "warning"
-        ? "bg-yellow-500 text-black"
-        : "bg-blue-500 text-white"
-    }`;
-
-    notification.innerHTML = `
-    <div class="flex items-center space-x-2">
-      <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-        ${
-          type === "success"
-            ? '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>'
-            : '<path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>'
-        }
-      </svg>
-      <span>${message}</span>
-    </div>
-  `;
-
-    document.body.appendChild(notification);
-    setTimeout(() => (notification.style.transform = "translateX(0)"), 10);
-    setTimeout(() => {
-      notification.style.transform = "translateX(100%)";
-      setTimeout(() => {
-        if (notification.parentNode) {
-          notification.parentNode.removeChild(notification);
-        }
-      }, 300);
-    }, 4000);
-  };
+  }, [showAddForm]);
 
   // Helper to calculate percentage change
   const calculatePercentageChange = (current, previous) => {
     if (previous === 0) {
       if (current === 0) return "0%";
-      return current > 0 ? "New!" : "New!";
+      return "New";
     }
 
     const change = ((current - previous) / previous) * 100;
@@ -387,7 +316,6 @@ const HomePage = () => {
     };
   }, [filteredTransactions]);
 
-
   // Monthly Budget Health & Pacing
   const budgetHealth = useMemo(() => {
     if (!budgetProgress || !budgetProgress.budgetProgress) {
@@ -462,17 +390,17 @@ const HomePage = () => {
   }, []);
 
   const timePresets = [
-    { id: "today", label: "Today" },
-    { id: "7D", label: "7D" },
-    { id: "30D", label: "30D" },
-    { id: "thisMonth", label: "This Month" },
-    { id: "thisYear", label: "This Year" },
-    { id: "all", label: "All Time" },
+    { id: "today", label: "Today", shortLabel: "Today" },
+    { id: "7D", label: "7D", shortLabel: "7D" },
+    { id: "30D", label: "30D", shortLabel: "30D" },
+    { id: "thisMonth", label: "This Month", shortLabel: "Month" },
+    { id: "thisYear", label: "This Year", shortLabel: "Year" },
+    { id: "all", label: "All Time", shortLabel: "All" },
   ];
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-[#080b11] pt-20 px-4">
+      <div className="min-h-screen bg-slate-50 dark:bg-[#080b11] pt-20 md:pt-6 px-4">
         <div className="max-w-7xl mx-auto">
           <div className="animate-pulse space-y-6">
             <div className="h-36 bg-slate-200 dark:bg-[#121724] rounded-2xl"></div>
@@ -495,502 +423,481 @@ const HomePage = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#080b11] pt-20 px-4 pb-12 transition-colors duration-200">
-      <div className="max-w-7xl mx-auto">
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="space-y-4 sm:space-y-4.5"
-        >
-          {/* Dashboard Hero Header Card (Matching Premium Reference Screenshot) */}
-          <motion.div
-            variants={itemVariants}
-            className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-4 sm:p-5 shadow-xs relative z-20"
-          >
-            {/* Top Row: Date Pill + Live Indicator + Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
-              <div className="flex items-center space-x-2 flex-wrap gap-y-1.5">
-                <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-[#151c2a] border border-slate-200 dark:border-white/10 text-xs text-slate-700 dark:text-zinc-300 font-medium">
-                  <Calendar className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" />
-                  <span>
-                    {currentDateFormatted} • {fiscalQuarter}
-                  </span>
-                </span>
-
-                <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Live</span>
-                </span>
-              </div>
-
-              <div className="flex items-center space-x-2 flex-wrap gap-y-1.5">
-                {/* Wallet Selector */}
-                <WalletSelector />
-
-                {/* Refresh Button */}
-                <button
-                  type="button"
-                  onClick={refreshData}
-                  disabled={isRefreshing}
-                  className="p-2 rounded-xl text-slate-600 dark:text-zinc-300 bg-slate-100 dark:bg-[#151c2a] hover:bg-slate-200 dark:hover:bg-[#1c2538] border border-slate-200/80 dark:border-white/5 transition-colors"
-                  aria-label="Refresh data"
-                  title="Refresh data"
-                >
-                  <RefreshCw
-                    className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
-                  />
-                </button>
-
-                {/* Transfer Funds Button */}
-                <button
-                  type="button"
-                  onClick={() => setIsTransferModalOpen(true)}
-                  className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-[#151c2a] text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-[#1c2538] border border-slate-200/80 dark:border-white/5 transition-colors"
-                >
-                  <ArrowLeftRight className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Transfer</span>
-                </button>
-
-                {/* Add Transaction Button */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditTransaction(null);
-                    setShowAddForm(true);
-                  }}
-                  className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-sm shadow-blue-600/20 transition-all duration-150"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Transaction</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Middle: Title & Greeting */}
-            <div className="mb-3.5">
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#080b11] pt-18 md:pt-6 px-4 pb-12 transition-colors duration-200">
+      <div className="max-w-7xl mx-auto space-y-4 sm:space-y-5">
+        {/* Dashboard Hero Header Card */}
+        <section className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-4 sm:p-5 relative z-20">
+          {/* Top Row: Heading + Single-line Context on left, Actions on right */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
                 Dashboard
               </h1>
-              <p className="text-[11px] sm:text-xs lg:text-sm text-slate-500 dark:text-zinc-400 mt-0.5">
-                Welcome back, {user?.username || "Admin"}.{" "}
-                <span className="text-slate-400 dark:text-zinc-500">
-                  {activeWallet
-                    ? `(Filtering ${activeWallet.name})`
-                    : "(All Wallets Overview)"}
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-0.5 truncate">
+                {currentDateFormatted} • {fiscalQuarter} •{" "}
+                <span className="text-slate-700 dark:text-zinc-300 font-medium">
+                  {activeWallet ? activeWallet.name : "All Wallets Overview"}
                 </span>
               </p>
             </div>
 
-            {/* Bottom Row: Segmented Time Filter + Quick Wallets Ribbon */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-white/[0.05]">
-              {/* Segmented Time Filter */}
-              <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#0c101a] border border-slate-200/80 dark:border-white/5 space-x-1 overflow-x-auto no-scrollbar max-w-full">
-                {timePresets.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => setTimeFilter(preset.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all duration-150 ${
-                      timeFilter === preset.id
-                        ? "bg-white dark:bg-[#1a2233] text-slate-900 dark:text-white shadow-xs border border-slate-200/80 dark:border-white/10"
-                        : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
+            <div className="flex items-center gap-2 w-full lg:w-auto">
+              {/* Desktop Wallet Selector (MobileTopBar handles < md) */}
+              <div className="hidden md:block">
+                <WalletSelector />
               </div>
 
-              {/* Quick Wallets Ribbon */}
-              {activeWallets.length > 1 && (
-                <div
-                  className="flex items-center space-x-1.5 overflow-x-auto pb-0.5 no-scrollbar"
-                  style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setActiveWalletId("all")}
-                    className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
-                      activeWalletId === "all"
-                        ? "bg-blue-600 text-white border-blue-600 shadow-sm"
-                        : "bg-slate-50 dark:bg-[#151c2a] text-slate-600 dark:text-zinc-300 border-slate-200/80 dark:border-white/5 hover:bg-slate-100 dark:hover:bg-[#1a2436]"
-                    }`}
-                  >
-                    <span>🌐 All</span>
-                    <span className="font-mono font-bold opacity-90 text-[11px]">
-                      {formatCurrency(summary.totalBalance)}
-                    </span>
-                  </button>
+              {/* Refresh Button */}
+              <button
+                type="button"
+                onClick={refreshData}
+                disabled={isRefreshing}
+                className="min-w-[36px] min-h-[36px] w-9 h-9 rounded-xl text-slate-600 dark:text-zinc-300 bg-slate-100 dark:bg-[#151c2a] hover:bg-slate-200 dark:hover:bg-[#1c2538] border border-slate-200/80 dark:border-white/5 transition-colors flex items-center justify-center shrink-0"
+                aria-label="Refresh data"
+                title="Refresh data"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
+                />
+              </button>
 
-                  {activeWallets.map((w) => {
-                    const isSelected = activeWalletId === w._id;
-                    return (
-                      <button
-                        key={w._id}
-                        type="button"
-                        onClick={() => setActiveWalletId(w._id)}
-                        className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
-                          isSelected
-                            ? "bg-slate-900 dark:bg-[#182030] text-white border-slate-700 dark:border-white/10 shadow-sm"
-                            : "bg-slate-50 dark:bg-[#151c2a] text-slate-600 dark:text-zinc-300 border-slate-200/80 dark:border-white/5 hover:bg-slate-100 dark:hover:bg-[#1a2436]"
-                        }`}
-                      >
-                        <span className="truncate max-w-[100px]">{w.name}</span>
-                        <span
-                          className={`font-mono font-bold text-[11px] ${
-                            isSelected
-                              ? "text-white"
-                              : w.balance >= 0
-                              ? "text-slate-900 dark:text-white"
-                              : "text-rose-500"
-                          }`}
-                        >
-                          {formatCurrency(w.balance, { code: w.currency })}
-                        </span>
-                      </button>
-                    );
-                  })}
+              {/* Transfer Funds Button */}
+              <button
+                type="button"
+                onClick={() => setIsTransferModalOpen(true)}
+                className="min-h-[36px] h-9 flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-[#151c2a] text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-[#1c2538] border border-slate-200/80 dark:border-white/5 transition-colors shrink-0"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+                <span>Transfer</span>
+              </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setIsManageWalletsOpen(true)}
-                    className="flex items-center space-x-1 px-2.5 py-1.5 rounded-xl text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white border border-dashed border-slate-300 dark:border-zinc-700 hover:border-slate-400 whitespace-nowrap"
-                    title="Manage wallets"
-                  >
-                    <Settings className="w-3 h-3" />
-                    <span>Manage</span>
-                  </button>
-                </div>
-              )}
+              {/* Primary Add Transaction Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setEditTransaction(null);
+                  setShowAddForm(true);
+                }}
+                className="min-h-[36px] h-9 flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Transaction</span>
+              </button>
             </div>
-          </motion.div>
-
-          {/* Stats Cards (4-Card Metric Grid Matching Reference Screenshot) */}
-          <motion.div
-            variants={itemVariants}
-            className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5"
-          >
-            <StatsCard
-              title="Total Income"
-              value={filteredStats.income}
-              icon={TrendingUp}
-              color="green"
-              change={incomeChange}
-              badgeText="Inflow"
-            />
-            <StatsCard
-              title="Total Expenses"
-              value={filteredStats.expenses}
-              icon={TrendingDown}
-              color="red"
-              change={expensesChange}
-              badgeText="Outflow"
-            />
-            <StatsCard
-              title={
-                activeWallet
-                  ? `${activeWallet.name} Balance`
-                  : "Net Balance"
-              }
-              value={filteredStats.netBalance}
-              icon={Wallet}
-              color={filteredStats.netBalance >= 0 ? "green" : "red"}
-              change={netBalanceChange}
-              badgeText={activeWallet ? activeWallet.currency : "Combined"}
-            />
-            <StatsCard
-              title="Transactions"
-              value={filteredStats.count}
-              icon={BarChart3}
-              color="blue"
-              change={timePresets.find((p) => p.id === timeFilter)?.label || "All Time"}
-              badgeText={`${filteredStats.count} txns`}
-              isCount={true}
-            />
-          </motion.div>
-
-          {/* Main Content Grid: Chart & Recent Transactions */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
-            {/* Chart Section */}
-            <motion.div variants={itemVariants}>
-              <Chart data={chartData} title="Sales & Expense Breakdown" />
-            </motion.div>
-
-            {/* Recent Transactions Section */}
-            <motion.div variants={itemVariants}>
-              <div className="bg-white dark:bg-[#10141e] rounded-2xl border border-slate-200/80 dark:border-white/[0.07] p-5 sm:p-6 transition-all duration-200">
-                <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-white/[0.05]">
-                  <div className="flex items-center space-x-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-[#161c2b] border border-blue-200/60 dark:border-white/5 flex items-center justify-center text-blue-600 dark:text-blue-400">
-                      <CreditCard className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-                        Recent Transactions
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400">
-                        {recentTransactions.length} recorded items in this scope
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => navigate("/transactions")}
-                    className="text-xs font-semibold text-blue-600 dark:text-cyan-400 hover:underline px-2.5 py-1 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
-                  >
-                    View All →
-                  </button>
-                </div>
-
-                {recentTransactions.length === 0 ? (
-                  <div className="text-center py-10 text-slate-400 dark:text-zinc-500 text-xs">
-                    <p>No transactions found for this scope.</p>
-                  </div>
-                ) : (
-                  <TransactionList
-                    transactions={recentTransactions}
-                    onEdit={handleEditTransaction}
-                    onDelete={handleDeleteTransaction}
-                    showHeader={false}
-                  />
-                )}
-              </div>
-            </motion.div>
           </div>
 
-          {/* Secondary 2-Column Row: Top Spending Categories + Budget Health */}
-          <motion.div
-            variants={itemVariants}
-            className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8"
-          >
-            {/* 1. Top Spending Categories Card */}
-            <div className="bg-white dark:bg-[#10141e] rounded-2xl border border-slate-200/80 dark:border-white/[0.07] p-5 sm:p-6 flex flex-col justify-between shadow-xs">
-              <div>
-                <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-white/[0.05]">
-                  <div className="flex items-center space-x-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40 flex items-center justify-center text-amber-600 dark:text-amber-400">
-                      <PieChart className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-                        Top Categories
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400">
-                        Primary cost centers this period
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => navigate("/analytics")}
-                    className="text-xs font-semibold text-blue-600 dark:text-cyan-400 hover:underline px-2 py-1 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
-                  >
-                    Analytics →
-                  </button>
-                </div>
+          {/* Bottom Row: Segmented Time Filter + Desktop Quick Wallets Ribbon */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mt-3.5 pt-3.5 border-t border-slate-100 dark:border-white/[0.05]">
+            {/* Segmented Time Filter (all 6 fit cleanly on 360px+ mobile with zero clipping) */}
+            <div
+              className="grid grid-cols-6 sm:inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#0c101a] border border-slate-200/80 dark:border-white/5 gap-0.5 sm:gap-1 w-full sm:w-auto"
+              role="group"
+              aria-label="Timeframe filter"
+            >
+              {timePresets.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => setTimeFilter(preset.id)}
+                  className={`h-8 sm:h-9 px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors duration-150 flex items-center justify-center ${
+                    timeFilter === preset.id
+                      ? "bg-white dark:bg-[#1a2233] text-slate-900 dark:text-white border border-slate-200/80 dark:border-white/10"
+                      : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white border border-transparent"
+                  }`}
+                >
+                  <span className="sm:hidden">{preset.shortLabel}</span>
+                  <span className="hidden sm:inline">{preset.label}</span>
+                </button>
+              ))}
+            </div>
 
-                {topCategories.items.length === 0 ? (
-                  <div className="text-center py-8 text-slate-400 dark:text-zinc-500 text-xs">
-                    <p>No expense data recorded in this period.</p>
+            {/* Desktop-only Quick Wallets Ribbon */}
+            {activeWallets.length > 1 && (
+              <div
+                className="hidden md:flex items-center space-x-1.5 overflow-x-auto pb-0.5 no-scrollbar"
+                style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveWalletId("all")}
+                  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors border ${
+                    activeWalletId === "all"
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "bg-slate-50 dark:bg-[#151c2a] text-slate-600 dark:text-zinc-300 border-slate-200/80 dark:border-white/5 hover:bg-slate-100 dark:hover:bg-[#1a2436]"
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>All</span>
+                  <span className="font-mono font-bold tabular-nums opacity-90 text-[11px]">
+                    {formatCurrency(summary.totalBalance)}
+                  </span>
+                </button>
+
+                {activeWallets.map((w) => {
+                  const isSelected = activeWalletId === w._id;
+                  return (
+                    <button
+                      key={w._id}
+                      type="button"
+                      onClick={() => setActiveWalletId(w._id)}
+                      className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors border ${
+                        isSelected
+                          ? "bg-slate-900 dark:bg-[#182030] text-white border-slate-700 dark:border-white/10"
+                          : "bg-slate-50 dark:bg-[#151c2a] text-slate-600 dark:text-zinc-300 border-slate-200/80 dark:border-white/5 hover:bg-slate-100 dark:hover:bg-[#1a2436]"
+                      }`}
+                    >
+                      <span className="truncate max-w-[100px]">{w.name}</span>
+                      <span
+                        className={`font-mono font-bold tabular-nums text-[11px] ${
+                          isSelected
+                            ? "text-white"
+                            : w.balance >= 0
+                            ? "text-slate-900 dark:text-white"
+                            : "text-rose-500"
+                        }`}
+                      >
+                        {formatCurrency(w.balance, { code: w.currency })}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setIsManageWalletsOpen(true)}
+                  className="flex items-center space-x-1 px-2.5 py-1.5 rounded-xl text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white border border-dashed border-slate-300 dark:border-zinc-700 hover:border-slate-400 whitespace-nowrap"
+                  title="Manage wallets"
+                >
+                  <Settings className="w-3 h-3" />
+                  <span>Manage</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Stats Cards (4-Card Metric Grid) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
+          <StatsCard
+            title="Total Income"
+            value={filteredStats.income}
+            icon={TrendingUp}
+            color="green"
+            change={incomeChange}
+            badgeText="Inflow"
+          />
+          <StatsCard
+            title="Total Expenses"
+            value={filteredStats.expenses}
+            icon={TrendingDown}
+            color="red"
+            change={expensesChange}
+            badgeText="Outflow"
+          />
+          <StatsCard
+            title={
+              activeWallet
+                ? `${activeWallet.name} Balance`
+                : "Net Balance"
+            }
+            value={filteredStats.netBalance}
+            icon={Wallet}
+            color={filteredStats.netBalance >= 0 ? "green" : "red"}
+            change={netBalanceChange}
+            badgeText={activeWallet ? activeWallet.currency : "Combined"}
+          />
+          <StatsCard
+            title="Transactions"
+            value={filteredStats.count}
+            icon={BarChart3}
+            color="blue"
+            change={timePresets.find((p) => p.id === timeFilter)?.label || "All Time"}
+            badgeText={`${filteredStats.count} txns`}
+            isCount={true}
+          />
+        </div>
+
+        {/* Main Content Grid: Chart & Recent Transactions */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
+          {/* Chart Section */}
+          <div>
+            <Chart data={chartData} title="Sales & Expense Breakdown" />
+          </div>
+
+          {/* Recent Transactions Section */}
+          <div className="bg-white dark:bg-[#10141e] rounded-2xl border border-slate-200/80 dark:border-white/[0.07] p-5 sm:p-6">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-white/[0.05]">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-[#161c2b] border border-blue-200/60 dark:border-white/5 flex items-center justify-center text-blue-600 dark:text-blue-400">
+                  <CreditCard className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+                    Recent Transactions
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                    {recentTransactions.length} recorded items in this scope
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate("/transactions")}
+                className="min-h-[36px] inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-cyan-400 hover:underline px-2.5 py-1 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+              >
+                <span>View All</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {recentTransactions.length === 0 ? (
+              <div className="text-center py-10 text-slate-400 dark:text-zinc-500 text-xs">
+                <p>No transactions found for this scope.</p>
+              </div>
+            ) : (
+              <TransactionList
+                transactions={recentTransactions}
+                onEdit={handleEditTransaction}
+                onDelete={handleDeleteTransaction}
+                showHeader={false}
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Secondary 2-Column Row: Top Spending Categories + Budget Health */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
+          {/* 1. Top Spending Categories Card */}
+          <div className="bg-white dark:bg-[#10141e] rounded-2xl border border-slate-200/80 dark:border-white/[0.07] p-5 sm:p-6 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-white/[0.05]">
+                <div className="flex items-center space-x-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                    <PieChart className="w-4 h-4" />
                   </div>
-                ) : (
-                  <div className="space-y-3.5">
-                    {topCategories.items.map((cat, idx) => (
-                      <div key={cat.category} className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <div className="flex items-center space-x-2 min-w-0">
-                            <span
-                              className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                              style={{
-                                backgroundColor:
-                                  CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
-                              }}
-                            />
-                            <span className="font-semibold text-slate-800 dark:text-zinc-200 truncate">
-                              {cat.category}
-                            </span>
-                            <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-mono">
-                              ({cat.count})
-                            </span>
-                          </div>
-                          <div className="flex items-center space-x-2 flex-shrink-0 ml-2">
-                            <span className="font-mono font-bold text-slate-900 dark:text-white">
-                              {formatCurrency(cat.amount)}
-                            </span>
-                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 dark:bg-[#161c2b] text-slate-600 dark:text-zinc-400 font-medium">
-                              {cat.percentage}%
-                            </span>
-                          </div>
-                        </div>
-                        <div className="h-1.5 w-full bg-slate-100 dark:bg-[#161c2b] rounded-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full transition-all duration-300"
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                      Top Categories
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">
+                      Primary cost centers this period
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate("/analytics")}
+                  className="min-h-[36px] inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-cyan-400 hover:underline px-2 py-1 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+                >
+                  <span>Analytics</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {topCategories.items.length === 0 ? (
+                <div className="text-center py-8 text-slate-400 dark:text-zinc-500 text-xs">
+                  <p>No expense data recorded in this period.</p>
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {topCategories.items.map((cat, idx) => (
+                    <div key={cat.category} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center space-x-2 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                             style={{
-                              width: `${cat.percentage}%`,
                               backgroundColor:
                                 CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
                             }}
                           />
+                          <span className="font-semibold text-slate-800 dark:text-zinc-200 truncate">
+                            {cat.category}
+                          </span>
+                          <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-mono tabular-nums">
+                            ({cat.count})
+                          </span>
+                        </div>
+                        <div className="flex items-center space-x-2 flex-shrink-0 ml-2">
+                          <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                            {formatCurrency(cat.amount)}
+                          </span>
+                          <span className="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#161c2b] text-slate-600 dark:text-zinc-400 font-medium">
+                            {cat.percentage}%
+                          </span>
+                        </div>
+                      </div>
+                      <div className="h-1.5 w-full bg-slate-100 dark:bg-[#161c2b] rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${cat.percentage}%`,
+                            backgroundColor:
+                              CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="pt-3 mt-4 border-t border-slate-100 dark:border-white/[0.05] flex items-center justify-between text-xs">
+              <span className="text-slate-500 dark:text-zinc-400 text-[11px]">
+                Total Outflow
+              </span>
+              <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                {formatCurrency(topCategories.totalExpenses)}
+              </span>
+            </div>
+          </div>
+
+          {/* 2. Monthly Budget Health & Pacing Card */}
+          <div className="bg-white dark:bg-[#10141e] rounded-2xl border border-slate-200/80 dark:border-white/[0.07] p-5 sm:p-6 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-white/[0.05]">
+                <div className="flex items-center space-x-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-purple-50 dark:bg-purple-950/30 border border-purple-200/60 dark:border-purple-800/40 flex items-center justify-center text-purple-600 dark:text-purple-400">
+                    <Target className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                      Budget Health
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">
+                      {currentMonthName} pace & limits
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate("/budget")}
+                  className="min-h-[36px] inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-cyan-400 hover:underline px-2 py-1 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+                >
+                  <span>Manage</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {budgetHealth && budgetHealth.goalsCount > 0 ? (
+                <div className="space-y-3.5">
+                  {/* Spent vs Budget Gauge */}
+                  <div>
+                    <div className="flex items-baseline justify-between mb-1.5">
+                      <span className="text-xs font-semibold tabular-nums text-slate-700 dark:text-zinc-300">
+                        {formatCurrency(budgetHealth.totalSpent)} spent
+                      </span>
+                      <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-zinc-500">
+                        of {formatCurrency(budgetHealth.totalBudget)}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full bg-slate-100 dark:bg-[#161c2b] rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          budgetHealth.isOverBudget
+                            ? "bg-rose-500"
+                            : budgetHealth.isPaceHigh
+                            ? "bg-amber-500"
+                            : "bg-emerald-500"
+                        }`}
+                        style={{
+                          width: `${Math.min(100, budgetHealth.percentage)}%`,
+                        }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] mt-1.5">
+                      <span
+                        className={`font-semibold ${
+                          budgetHealth.isOverBudget
+                            ? "text-rose-500"
+                            : budgetHealth.isPaceHigh
+                            ? "text-amber-500"
+                            : "text-emerald-500"
+                        }`}
+                      >
+                        {budgetHealth.isOverBudget
+                          ? "Over Budget"
+                          : budgetHealth.isPaceHigh
+                          ? "Pace Warning"
+                          : "On Track"}
+                      </span>
+                      <span className="text-slate-400 dark:text-zinc-500">
+                        {budgetHealth.daysRemaining} days remaining
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Preview of top budget targets */}
+                  <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-white/[0.05]">
+                    {budgetHealth.goals.map((goal) => (
+                      <div
+                        key={goal.category}
+                        className="flex items-center justify-between text-xs"
+                      >
+                        <span className="text-slate-600 dark:text-zinc-300 truncate font-medium">
+                          {goal.category}
+                        </span>
+                        <div className="flex items-center space-x-1.5">
+                          <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                            {formatCurrency(goal.actualSpent)}
+                          </span>
+                          <span className="text-[10px] font-mono tabular-nums text-slate-400">
+                            / {formatCurrency(goal.budgetAmount)}
+                          </span>
                         </div>
                       </div>
                     ))}
                   </div>
-                )}
-              </div>
-
-              <div className="pt-3 mt-4 border-t border-slate-100 dark:border-white/[0.05] flex items-center justify-between text-xs">
-                <span className="text-slate-500 dark:text-zinc-400 text-[11px]">
-                  Total Outflow
-                </span>
-                <span className="font-mono font-bold text-slate-900 dark:text-white">
-                  {formatCurrency(topCategories.totalExpenses)}
-                </span>
-              </div>
-            </div>
-
-            {/* 2. Monthly Budget Health & Pacing Card */}
-            <div className="bg-white dark:bg-[#10141e] rounded-2xl border border-slate-200/80 dark:border-white/[0.07] p-5 sm:p-6 flex flex-col justify-between shadow-xs">
-              <div>
-                <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-white/[0.05]">
-                  <div className="flex items-center space-x-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-purple-50 dark:bg-purple-950/30 border border-purple-200/60 dark:border-purple-800/40 flex items-center justify-center text-purple-600 dark:text-purple-400">
-                      <Target className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-                        Budget Health
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400">
-                        {currentMonthName} pace & limits
-                      </p>
-                    </div>
+                </div>
+              ) : (
+                <div className="text-center py-6">
+                  <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-500 mx-auto mb-2">
+                    <Target className="w-5 h-5" />
                   </div>
+                  <p className="text-xs font-bold text-slate-800 dark:text-zinc-200">
+                    No budget limits configured
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5 mb-3 max-w-xs mx-auto">
+                    Set monthly category limits to prevent spending leaks.
+                  </p>
                   <button
+                    type="button"
                     onClick={() => navigate("/budget")}
-                    className="text-xs font-semibold text-blue-600 dark:text-cyan-400 hover:underline px-2 py-1 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+                    className="min-h-[36px] inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition-colors"
                   >
-                    Manage →
+                    <Plus className="w-3 h-3" />
+                    <span>Create Target</span>
                   </button>
                 </div>
-
-                {budgetHealth && budgetHealth.goalsCount > 0 ? (
-                  <div className="space-y-3.5">
-                    {/* Spent vs Budget Gauge */}
-                    <div>
-                      <div className="flex items-baseline justify-between mb-1.5">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                          {formatCurrency(budgetHealth.totalSpent)} spent
-                        </span>
-                        <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">
-                          of {formatCurrency(budgetHealth.totalBudget)}
-                        </span>
-                      </div>
-                      <div className="h-2 w-full bg-slate-100 dark:bg-[#161c2b] rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${
-                            budgetHealth.isOverBudget
-                              ? "bg-rose-500"
-                              : budgetHealth.isPaceHigh
-                              ? "bg-amber-500"
-                              : "bg-emerald-500"
-                          }`}
-                          style={{
-                            width: `${Math.min(100, budgetHealth.percentage)}%`,
-                          }}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] mt-1.5">
-                        <span
-                          className={`font-semibold ${
-                            budgetHealth.isOverBudget
-                              ? "text-rose-500"
-                              : budgetHealth.isPaceHigh
-                              ? "text-amber-500"
-                              : "text-emerald-500"
-                          }`}
-                        >
-                          {budgetHealth.isOverBudget
-                            ? "Over Budget"
-                            : budgetHealth.isPaceHigh
-                            ? "Pace Warning"
-                            : "On Track"}
-                        </span>
-                        <span className="text-slate-400 dark:text-zinc-500">
-                          {budgetHealth.daysRemaining} days remaining
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Preview of top budget targets */}
-                    <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-white/[0.05]">
-                      {budgetHealth.goals.map((goal) => (
-                        <div
-                          key={goal.category}
-                          className="flex items-center justify-between text-xs"
-                        >
-                          <span className="text-slate-600 dark:text-zinc-300 truncate font-medium">
-                            {goal.category}
-                          </span>
-                          <div className="flex items-center space-x-1.5">
-                            <span className="font-mono font-bold text-slate-900 dark:text-white">
-                              {formatCurrency(goal.actualSpent)}
-                            </span>
-                            <span className="text-[10px] font-mono text-slate-400">
-                              / {formatCurrency(goal.budgetAmount)}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="text-center py-6">
-                    <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-500 mx-auto mb-2">
-                      <Target className="w-5 h-5" />
-                    </div>
-                    <p className="text-xs font-bold text-slate-800 dark:text-zinc-200">
-                      No budget limits configured
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5 mb-3 max-w-xs mx-auto">
-                      Set monthly category limits to prevent spending leaks.
-                    </p>
-                    <button
-                      onClick={() => navigate("/budget")}
-                      className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white shadow-xs transition-colors"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>Create Target</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div className="pt-3 mt-4 border-t border-slate-100 dark:border-white/[0.05] flex items-center justify-between text-xs">
-                <span className="text-slate-500 dark:text-zinc-400 text-[11px]">
-                  Remaining Allowance
-                </span>
-                <span
-                  className={`font-mono font-bold ${
-                    budgetHealth?.isOverBudget
-                      ? "text-rose-500"
-                      : "text-emerald-500"
-                  }`}
-                >
-                  {budgetHealth
-                    ? formatCurrency(budgetHealth.remaining)
-                    : "Not configured"}
-                </span>
-              </div>
+              )}
             </div>
-          </motion.div>
 
-        </motion.div>
+            <div className="pt-3 mt-4 border-t border-slate-100 dark:border-white/[0.05] flex items-center justify-between text-xs">
+              <span className="text-slate-500 dark:text-zinc-400 text-[11px]">
+                Remaining Allowance
+              </span>
+              <span
+                className={`font-mono font-bold tabular-nums ${
+                  budgetHealth?.isOverBudget
+                    ? "text-rose-500"
+                    : "text-emerald-500"
+                }`}
+              >
+                {budgetHealth
+                  ? formatCurrency(budgetHealth.remaining)
+                  : "Not configured"}
+              </span>
+            </div>
+          </div>
+        </div>
 
-        {/* Add/Edit Transaction Modal (Stable, Jitter-Free) */}
+        {/* Add/Edit Transaction Modal */}
         <AnimatePresence>
           {showAddForm && (
             <div className="fixed inset-0 z-50 overflow-y-auto">
               {/* Backdrop */}
-              <motion.div
+              <MotionDiv
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -1003,7 +910,7 @@ const HomePage = () => {
               />
               {/* Centering Wrapper */}
               <div className="min-h-full flex items-center justify-center p-4 sm:p-6 relative pointer-events-none">
-                <motion.div
+                <MotionDiv
                   initial={{ opacity: 0, scale: 0.96, y: 8 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96, y: 8 }}
@@ -1019,39 +926,30 @@ const HomePage = () => {
                       setEditTransaction(null);
                     }}
                   />
-                </motion.div>
+                </MotionDiv>
               </div>
             </div>
           )}
         </AnimatePresence>
-
-        {/* Global Wallet Modals */}
-        <WalletManagementModal
-          isOpen={isManageWalletsOpen}
-          onClose={() => setIsManageWalletsOpen(false)}
-        />
-        <TransferModal
-          isOpen={isTransferModalOpen}
-          onClose={() => setIsTransferModalOpen(false)}
-        />
       </div>
     </div>
   );
 };
 
 // ============================================
-// Premium StatsCard Component (Obsidian Fintech)
+// StatsCard Component (Obsidian Fintech)
 // ============================================
 const StatsCard = ({
   title,
   value,
-  icon: Icon,
+  icon,
   color = "blue",
   change,
   badgeText,
   isCount = false,
 }) => {
   const { currency } = useCurrency();
+  const IconComponent = icon;
 
   const formatValue = (val) => {
     if (isCount) return val.toLocaleString();
@@ -1063,13 +961,13 @@ const StatsCard = ({
       whileHover={{ y: -2 }}
       className="p-3.5 sm:p-5 transition-all duration-200 bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl flex flex-col justify-between"
     >
-      {/* Top: Title on left, Dark Squircle Icon on right */}
+      {/* Top: Title on left, Squircle Icon on right */}
       <div className="flex items-center justify-between mb-1.5 sm:mb-2">
         <span className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider truncate">
           {title}
         </span>
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200/70 dark:border-white/5 flex items-center justify-center text-slate-700 dark:text-zinc-300 flex-shrink-0 shadow-2xs">
-          <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200/70 dark:border-white/5 flex items-center justify-center text-slate-700 dark:text-zinc-300 flex-shrink-0">
+          {React.createElement(IconComponent, { className: "w-3.5 h-3.5 sm:w-4 sm:h-4" })}
         </div>
       </div>
 
@@ -1085,7 +983,7 @@ const StatsCard = ({
         <div className="flex items-center space-x-1 truncate mr-2">
           {change && (
             <span
-              className={`font-semibold flex items-center gap-0.5 text-[10px] sm:text-[11px] ${
+              className={`font-semibold flex items-center gap-0.5 text-[10px] sm:text-[11px] tabular-nums ${
                 color === "green"
                   ? "text-emerald-600 dark:text-emerald-400"
                   : color === "red"
@@ -1093,8 +991,8 @@ const StatsCard = ({
                   : "text-blue-600 dark:text-cyan-400"
               }`}
             >
-              {change.includes("+") && <span>↗</span>}
-              {change.includes("-") && <span>↘</span>}
+              {change.includes("+") && <ArrowUpRight className="w-3 h-3 shrink-0" />}
+              {change.includes("-") && <ArrowDownRight className="w-3 h-3 shrink-0" />}
               <span>{change}</span>
             </span>
           )}

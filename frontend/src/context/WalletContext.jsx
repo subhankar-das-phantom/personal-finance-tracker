@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { AuthContext } from './AuthContext';
 import { useApi, globalMutate } from '../hooks/useApi';
 import walletService from '../services/walletService';
@@ -21,6 +21,8 @@ export const WalletProvider = ({ children }) => {
   const [activeWalletId, setActiveWalletIdState] = useState(() => {
     return localStorage.getItem('activeWalletId') || 'all';
   });
+  const activeWalletIdRef = useRef(activeWalletId);
+  activeWalletIdRef.current = activeWalletId;
 
   // Modal open states for quick global access
   const [isManageWalletsOpen, setIsManageWalletsOpen] = useState(false);
@@ -32,21 +34,35 @@ export const WalletProvider = ({ children }) => {
     isLoading,
     mutate: mutateWallets,
   } = useApi(token ? 'wallets?includeArchived=true' : null);
+  const mutateWalletsRef = useRef(mutateWallets);
+  mutateWalletsRef.current = mutateWallets;
 
-  const wallets = walletData?.wallets || [];
-  const activeWallets = wallets.filter((w) => !w.isArchived);
-  const archivedWallets = wallets.filter((w) => w.isArchived);
-  const summary = walletData?.summary || {
-    totalBalance: 0,
-    totalIncome: 0,
-    totalExpenses: 0,
-    totalOpeningBalance: 0,
-    count: 0,
-  };
+  const wallets = useMemo(() => walletData?.wallets || [], [walletData?.wallets]);
+  const activeWallets = useMemo(() => wallets.filter((w) => !w.isArchived), [wallets]);
+  const archivedWallets = useMemo(() => wallets.filter((w) => w.isArchived), [wallets]);
+  const summary = useMemo(
+    () =>
+      walletData?.summary || {
+        totalBalance: 0,
+        totalIncome: 0,
+        totalExpenses: 0,
+        totalOpeningBalance: 0,
+        count: 0,
+      },
+    [walletData?.summary]
+  );
 
   // Find currently active wallet object if a specific wallet is selected
-  const activeWallet =
-    activeWalletId !== 'all' ? wallets.find((w) => w._id === activeWalletId) || null : null;
+  const activeWallet = useMemo(
+    () => (activeWalletId !== 'all' ? wallets.find((w) => w._id === activeWalletId) || null : null),
+    [activeWalletId, wallets]
+  );
+
+  const setActiveWalletId = useCallback((id) => {
+    activeWalletIdRef.current = id;
+    setActiveWalletIdState(id);
+    localStorage.setItem('activeWalletId', id);
+  }, []);
 
   // If active wallet was deleted or became invalid, fall back to 'all'
   useEffect(() => {
@@ -56,20 +72,22 @@ export const WalletProvider = ({ children }) => {
         setActiveWalletId('all');
       }
     }
-  }, [wallets, activeWalletId]);
-
-  const setActiveWalletId = (id) => {
-    setActiveWalletIdState(id);
-    localStorage.setItem('activeWalletId', id);
-  };
+  }, [wallets, activeWalletId, setActiveWalletId]);
 
   // Helper to revalidate all financial caches across the app
-  const refreshAllFinancialData = () => {
-    mutateWallets();
-    globalMutate((key) => typeof key === 'string' && (key.startsWith('transactions') || key.startsWith('wallets') || key.startsWith('/budget')));
-  };
+  const refreshAllFinancialData = useCallback(() => {
+    mutateWalletsRef.current?.();
+    globalMutate(
+      (key) =>
+        typeof key === 'string' &&
+        (key.startsWith('transactions') ||
+          key.startsWith('wallets') ||
+          key.startsWith('/budget') ||
+          key.startsWith('debts'))
+    );
+  }, []);
 
-  const createWallet = async ({ name, openingBalance = 0, currency }) => {
+  const createWallet = useCallback(async ({ name, openingBalance = 0, currency }) => {
     try {
       const res = await walletService.createWallet({ name, openingBalance, currency });
       refreshAllFinancialData();
@@ -78,9 +96,9 @@ export const WalletProvider = ({ children }) => {
       console.error('Error in createWallet:', err);
       throw err;
     }
-  };
+  }, [refreshAllFinancialData]);
 
-  const renameWallet = async (id, name) => {
+  const renameWallet = useCallback(async (id, name) => {
     try {
       const res = await walletService.updateWallet(id, { name });
       refreshAllFinancialData();
@@ -89,12 +107,12 @@ export const WalletProvider = ({ children }) => {
       console.error('Error in renameWallet:', err);
       throw err;
     }
-  };
+  }, [refreshAllFinancialData]);
 
-  const archiveWallet = async (id) => {
+  const archiveWallet = useCallback(async (id) => {
     try {
       const res = await walletService.archiveWallet(id);
-      if (activeWalletId === id) {
+      if (activeWalletIdRef.current === id) {
         setActiveWalletId('all');
       }
       refreshAllFinancialData();
@@ -103,9 +121,9 @@ export const WalletProvider = ({ children }) => {
       console.error('Error in archiveWallet:', err);
       throw err;
     }
-  };
+  }, [setActiveWalletId, refreshAllFinancialData]);
 
-  const unarchiveWallet = async (id) => {
+  const unarchiveWallet = useCallback(async (id) => {
     try {
       const res = await walletService.unarchiveWallet(id);
       refreshAllFinancialData();
@@ -114,12 +132,12 @@ export const WalletProvider = ({ children }) => {
       console.error('Error in unarchiveWallet:', err);
       throw err;
     }
-  };
+  }, [refreshAllFinancialData]);
 
-  const deleteWallet = async (id) => {
+  const deleteWallet = useCallback(async (id) => {
     try {
       const res = await walletService.deleteWallet(id);
-      if (activeWalletId === id) {
+      if (activeWalletIdRef.current === id) {
         setActiveWalletId('all');
       }
       refreshAllFinancialData();
@@ -128,9 +146,9 @@ export const WalletProvider = ({ children }) => {
       console.error('Error in deleteWallet:', err);
       throw err;
     }
-  };
+  }, [setActiveWalletId, refreshAllFinancialData]);
 
-  const createTransfer = async (transferData) => {
+  const createTransfer = useCallback(async (transferData) => {
     try {
       const res = await transferService.createTransfer(transferData);
       refreshAllFinancialData();
@@ -139,30 +157,52 @@ export const WalletProvider = ({ children }) => {
       console.error('Error in createTransfer:', err);
       throw err;
     }
-  };
+  }, [refreshAllFinancialData]);
 
-  const value = {
-    wallets,
-    activeWallets,
-    archivedWallets,
-    activeWallet,
-    activeWalletId,
-    setActiveWalletId,
-    summary,
-    isLoading,
-    mutateWallets,
-    createWallet,
-    renameWallet,
-    archiveWallet,
-    unarchiveWallet,
-    deleteWallet,
-    createTransfer,
-    refreshAllFinancialData,
-    isManageWalletsOpen,
-    setIsManageWalletsOpen,
-    isTransferModalOpen,
-    setIsTransferModalOpen,
-  };
+  const value = useMemo(
+    () => ({
+      wallets,
+      activeWallets,
+      archivedWallets,
+      activeWallet,
+      activeWalletId,
+      setActiveWalletId,
+      summary,
+      isLoading,
+      mutateWallets,
+      createWallet,
+      renameWallet,
+      archiveWallet,
+      unarchiveWallet,
+      deleteWallet,
+      createTransfer,
+      refreshAllFinancialData,
+      isManageWalletsOpen,
+      setIsManageWalletsOpen,
+      isTransferModalOpen,
+      setIsTransferModalOpen,
+    }),
+    [
+      wallets,
+      activeWallets,
+      archivedWallets,
+      activeWallet,
+      activeWalletId,
+      setActiveWalletId,
+      summary,
+      isLoading,
+      mutateWallets,
+      createWallet,
+      renameWallet,
+      archiveWallet,
+      unarchiveWallet,
+      deleteWallet,
+      createTransfer,
+      refreshAllFinancialData,
+      isManageWalletsOpen,
+      isTransferModalOpen,
+    ]
+  );
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 };

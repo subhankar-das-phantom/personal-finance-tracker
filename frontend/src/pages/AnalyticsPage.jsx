@@ -1,21 +1,17 @@
 import React, { useState, useEffect, useContext, useMemo } from 'react';
-import { motion } from 'framer-motion';
 import {
   BarChart, Bar, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell
 } from 'recharts';
 import {
-  ArrowLeft, TrendingUp, TrendingDown, Scale, Calendar, Sparkles, Filter, PieChart as PieIcon,
-  BarChart3, Activity, ShieldCheck, ArrowUpRight, ArrowDownRight,
-  Cpu, Zap, Flame, ShieldAlert, CheckCircle2, AlertTriangle, Gauge, Layers, Compass, RefreshCw, Lightbulb
+  ArrowLeft, TrendingUp, TrendingDown, Scale, Calendar, PieChart as PieIcon,
+  BarChart3, Activity, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Gauge, RefreshCw
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useApi } from '../hooks/useApi';
 import { AuthContext } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
-import { useTimeFilter } from '../context/TimeFilterContext';
 import { formatCurrency } from '../utils/currency';
 import Button from '../components/common/Button';
-import Card from '../components/common/Card';
 import WalletSelector from '../components/WalletSelector';
 import WalletManagementModal from '../components/WalletManagementModal';
 import TransferModal from '../components/TransferModal';
@@ -93,62 +89,52 @@ const generateAlgorithmicDiagnostics = (analyticsData, summary, currency) => {
   let srTone = 'optimal';
   let srMetric = '';
   let srTitle = '';
-  let srDesc = '';
-  let srTip = '';
+  let srSummary = '';
 
   if (!hasMonthlyActivity) {
     srTone = 'optimal';
-    srMetric = 'No Expenses Yet';
-    srTitle = 'Clean Slate This Month';
-    srDesc = `No income or expenses have been logged for this month yet. Once you record transactions, your live savings rate and monthly progress will update here.`;
-    srTip = 'Add your latest paycheck or daily expenses to start tracking your financial health this month.';
+    srMetric = 'No activity';
+    srTitle = 'Clean slate this month';
+    srSummary = 'Log income or expenses to start tracking your monthly savings rate.';
   } else if (thisMonth.income > 0 && thisMonth.expense === 0) {
     srTone = 'optimal';
-    srMetric = '100% Retained';
-    srTitle = 'All Income Retained';
-    srDesc = `You have earned ${formatCurrency(thisMonth.income, currency?.locale, currency?.code)} this month with zero expenses recorded so far. You are keeping 100% of your earnings.`;
-    srTip = 'Keep an eye on upcoming bills to preserve as much of this balance as possible.';
+    srMetric = '100%';
+    srTitle = 'All income retained';
+    srSummary = `${formatCurrency(thisMonth.income, currency?.locale, currency?.code)} earned with ${formatCurrency(0, currency?.locale, currency?.code)} spent; reserve for upcoming bills.`;
   } else if (thisMonth.income === 0 && thisMonth.expense > 0) {
     srTone = 'caution';
-    srMetric = `${formatCurrency(thisMonth.expense, currency?.locale, currency?.code)} Spent`;
-    srTitle = 'Expenses Without Logged Income';
-    srDesc = `You have recorded ${formatCurrency(thisMonth.expense, currency?.locale, currency?.code)} in expenses this month, but no income has been logged yet.`;
-    srTip = 'Remember to log your salary or other earnings so your true net savings rate can be calculated.';
+    srMetric = formatCurrency(thisMonth.expense, currency?.locale, currency?.code);
+    srTitle = 'Expenses without income';
+    srSummary = `${formatCurrency(thisMonth.expense, currency?.locale, currency?.code)} spent so far with no income logged this month.`;
   } else if (savingsRate >= 35) {
     srTone = 'optimal';
-    srMetric = `+${savingsRate.toFixed(1)}% Saved`;
-    srTitle = 'Superb Savings Rate';
-    srDesc = `You are saving ${savingsRate.toFixed(1)}% of your income this month (${formatCurrency(thisMonth.netBalance, currency?.locale, currency?.code)} saved). You are well ahead of typical savings benchmarks.`;
-    srTip = 'Consider channeling part of this surplus into an emergency fund, high-yield account, or long-term investments.';
+    srMetric = `+${savingsRate.toFixed(1)}%`;
+    srTitle = 'Strong savings rate';
+    srSummary = `${formatCurrency(thisMonth.netBalance, currency?.locale, currency?.code)} saved this month; consider investing part of the surplus.`;
   } else if (savingsRate >= 20) {
     srTone = 'optimal';
-    srMetric = `+${savingsRate.toFixed(1)}% Saved`;
-    srTitle = 'Healthy Savings Rate';
-    srDesc = `You are saving ${savingsRate.toFixed(1)}% of your earnings, comfortably meeting the recommended 50/30/20 guideline (20% target).`;
-    srTip = 'Maintain your current spending discipline to finish the month with a strong surplus.';
+    srMetric = `+${savingsRate.toFixed(1)}%`;
+    srTitle = 'Healthy savings rate';
+    srSummary = `Saving ${savingsRate.toFixed(1)}% of income, meeting the 20% target.`;
   } else if (savingsRate > 0) {
     srTone = 'caution';
-    srMetric = `+${savingsRate.toFixed(1)}% Saved`;
-    srTitle = 'Positive but Modest Savings';
-    srDesc = `You have saved ${formatCurrency(thisMonth.netBalance, currency?.locale, currency?.code)} (${savingsRate.toFixed(1)}% of income). While you are in the green, margins are modest.`;
-    srTip = 'Look over flexible everyday spending to see if you can nudge your savings rate closer to the 20% mark.';
+    srMetric = `+${savingsRate.toFixed(1)}%`;
+    srTitle = 'Modest savings margin';
+    srSummary = `${formatCurrency(thisMonth.netBalance, currency?.locale, currency?.code)} saved (${savingsRate.toFixed(1)}%); trim flexible spend toward 20%.`;
   } else {
     srTone = 'warning';
-    srMetric = `-${Math.abs(savingsRate).toFixed(1)}% Deficit`;
-    srTitle = 'Spending Exceeds Income';
-    srDesc = `Your expenses have exceeded your income by ${formatCurrency(Math.abs(thisMonth.netBalance), currency?.locale, currency?.code)} so far this month.`;
-    srTip = 'Pause non-essential purchases for the remainder of the month to bring your cash flow back into balance.';
+    srMetric = `-${Math.abs(savingsRate).toFixed(1)}%`;
+    srTitle = 'Spending exceeds income';
+    srSummary = `Expenses exceed income by ${formatCurrency(Math.abs(thisMonth.netBalance), currency?.locale, currency?.code)}; pause non-essentials.`;
   }
 
   models.push({
     id: 'savings',
-    badge: 'SAVINGS',
-    category: 'Savings Rate',
+    badge: 'Savings',
     tone: srTone,
     title: srTitle,
     metric: srMetric,
-    description: srDesc,
-    recommendation: srTip,
+    summary: srSummary,
     domain: 'growth',
   });
 
@@ -160,45 +146,38 @@ const generateAlgorithmicDiagnostics = (analyticsData, summary, currency) => {
   let brTone = 'optimal';
   let brTitle = '';
   let brMetric = '';
-  let brDesc = '';
-  let brTip = '';
+  let brSummary = '';
 
   if (thisMonth.expense === 0) {
     brTone = 'optimal';
-    brMetric = `${formatCurrency(0, currency?.locale, currency?.code)} / day`;
-    brTitle = 'Zero Expenses Logged';
-    brDesc = `You haven't logged any expenses yet through day ${currentDay} of ${daysInMonth}.`;
-    brTip = 'As you log everyday purchases, we will project your estimated month-end spending total.';
+    brMetric = `${formatCurrency(0, currency?.locale, currency?.code)}/day`;
+    brTitle = 'No expenses yet';
+    brSummary = `No expenses logged through day ${currentDay} of ${daysInMonth}.`;
   } else if (lastMonth.expense > 0 && projectedMomDelta > 20) {
     brTone = 'warning';
-    brMetric = `${formatCurrency(dailyBurn, currency?.locale, currency?.code)} / day`;
-    brTitle = 'Pacing Higher Than Last Month';
-    brDesc = `You're spending an average of ${formatCurrency(dailyBurn, currency?.locale, currency?.code)}/day. At this pace, you're projected to spend ${formatCurrency(projectedMonthExpense, currency?.locale, currency?.code)} by month-end (+${projectedMomDelta.toFixed(1)}% vs last month).`;
+    brMetric = `${formatCurrency(dailyBurn, currency?.locale, currency?.code)}/day`;
+    brTitle = 'Higher daily spend';
     const targetDaily = Math.max((lastMonth.expense - thisMonth.expense) / daysRemaining, 0);
-    brTip = `To match last month's spending, aim for roughly ${formatCurrency(targetDaily, currency?.locale, currency?.code)}/day over the remaining ${daysRemaining} days.`;
+    brSummary = `Projected +${projectedMomDelta.toFixed(0)}% vs last month; cap at ${formatCurrency(targetDaily, currency?.locale, currency?.code)}/day for ${daysRemaining}d.`;
   } else if (lastMonth.expense > 0 && projectedMomDelta < -10) {
     brTone = 'optimal';
-    brMetric = `${formatCurrency(dailyBurn, currency?.locale, currency?.code)} / day`;
-    brTitle = 'Lower Spending Than Last Month';
-    brDesc = `You're spending an average of ${formatCurrency(dailyBurn, currency?.locale, currency?.code)}/day through day ${currentDay}. At this rate, projected month-end spending is ${formatCurrency(projectedMonthExpense, currency?.locale, currency?.code)} (${Math.abs(projectedMomDelta).toFixed(1)}% below last month).`;
-    brTip = 'Great pace! You are spending less and keeping more cash in your wallet.';
+    brMetric = `${formatCurrency(dailyBurn, currency?.locale, currency?.code)}/day`;
+    brTitle = 'Lower daily spend';
+    brSummary = `Projected ${formatCurrency(projectedMonthExpense, currency?.locale, currency?.code)} (${Math.abs(projectedMomDelta).toFixed(0)}% below last month).`;
   } else {
     brTone = 'optimal';
-    brMetric = `${formatCurrency(dailyBurn, currency?.locale, currency?.code)} / day`;
-    brTitle = 'Steady Monthly Spending Pace';
-    brDesc = `You're averaging ${formatCurrency(dailyBurn, currency?.locale, currency?.code)}/day through day ${currentDay} of ${daysInMonth}. Projected month-end total is approximately ${formatCurrency(projectedMonthExpense, currency?.locale, currency?.code)}.`;
-    brTip = 'Your spending pace is consistent and predictable.';
+    brMetric = `${formatCurrency(dailyBurn, currency?.locale, currency?.code)}/day`;
+    brTitle = 'Steady spending pace';
+    brSummary = `On track for ~${formatCurrency(projectedMonthExpense, currency?.locale, currency?.code)} by month-end (day ${currentDay}/${daysInMonth}).`;
   }
 
   models.push({
     id: 'spending-pace',
-    badge: 'SPENDING PACE',
-    category: 'Daily Spending',
+    badge: 'Pace',
     tone: brTone,
     title: brTitle,
     metric: brMetric,
-    description: brDesc,
-    recommendation: brTip,
+    summary: brSummary,
     domain: 'velocity',
   });
 
@@ -212,17 +191,13 @@ const generateAlgorithmicDiagnostics = (analyticsData, summary, currency) => {
 
     models.push({
       id: 'categories',
-      badge: 'CATEGORIES',
-      category: 'Top Categories',
+      badge: 'Categories',
       tone: concentration > 70 ? 'warning' : isConcentrated ? 'caution' : 'optimal',
-      title: isConcentrated ? 'High Category Concentration' : 'Well-Balanced Spending',
-      metric: `${concentration.toFixed(0)}% in Top ${top2 ? '2 Categories' : 'Category'}`,
-      description: isConcentrated
-        ? `Over half of this month's expenses are in ${top1.category} (${((top1.amount / thisMonth.expense) * 100).toFixed(0)}%)${top2 ? ` and ${top2.category} (${((top2.amount / thisMonth.expense) * 100).toFixed(0)}%)` : ''}.`
-        : `Your spending is evenly distributed across multiple categories, with no single expense area dominating your budget.`,
-      recommendation: isConcentrated
-        ? `Review your recent ${top1.category} purchases to see if there are subscription costs or discretionary items you can optimize.`
-        : `Healthy balance across your lifestyle categories. Keep it up!`,
+      title: isConcentrated ? 'Top-heavy spending' : 'Balanced categories',
+      metric: `${concentration.toFixed(0)}% Top ${top2 ? '2' : '1'}`,
+      summary: isConcentrated
+        ? `${top1.category} (${((top1.amount / thisMonth.expense) * 100).toFixed(0)}%)${top2 ? ` & ${top2.category} (${((top2.amount / thisMonth.expense) * 100).toFixed(0)}%)` : ''} lead spend; review recurring costs.`
+        : 'Spending is spread evenly across categories without a single outlier.',
       domain: 'risk',
     });
   }
@@ -236,15 +211,13 @@ const generateAlgorithmicDiagnostics = (analyticsData, summary, currency) => {
 
     models.push({
       id: 'cash-flow',
-      badge: 'CASH FLOW',
-      category: 'Cash Flow',
+      badge: 'Cash Flow',
       tone: isExpanding ? 'optimal' : 'caution',
-      title: isExpanding ? 'Expanding Cash Flow' : 'Spending Outpaced Income Growth',
-      metric: `${isExpanding ? '+' : ''}${marginSpread.toFixed(1)}% Net Margin`,
-      description: `Income shifted by ${incomeGrowth >= 0 ? '+' : ''}${incomeGrowth.toFixed(1)}% while spending moved ${expenseGrowth >= 0 ? '+' : ''}${expenseGrowth.toFixed(1)}% compared to last month.`,
-      recommendation: isExpanding
-        ? 'Your income is growing faster than your spending. A prime opportunity to put the difference toward savings or debt payoff.'
-        : 'Spending grew faster than income this month. Keep non-essential purchases in check to restore positive margin growth.',
+      title: isExpanding ? 'Improving cash flow' : 'Tightening cash flow',
+      metric: `${isExpanding ? '+' : ''}${marginSpread.toFixed(1)}%`,
+      summary: isExpanding
+        ? `Income ${incomeGrowth >= 0 ? '+' : ''}${incomeGrowth.toFixed(0)}% vs spend ${expenseGrowth >= 0 ? '+' : ''}${expenseGrowth.toFixed(0)}% vs last month; save the spread.`
+        : `Income ${incomeGrowth >= 0 ? '+' : ''}${incomeGrowth.toFixed(0)}% vs spend ${expenseGrowth >= 0 ? '+' : ''}${expenseGrowth.toFixed(0)}% vs last month; trim discretionary spend.`,
       domain: 'dynamics',
     });
   }
@@ -269,61 +242,50 @@ const generateAlgorithmicDiagnostics = (analyticsData, summary, currency) => {
   let lrTone = 'optimal';
   let lrTitle = '';
   let lrMetric = '';
-  let lrDesc = '';
-  let lrTip = '';
+  let lrSummary = '';
   const runwayMonths = baselineMonthlyBurn > 0 ? totalBalance / baselineMonthlyBurn : 0;
 
   if (baselineMonthlyBurn <= 0) {
     lrTone = totalBalance > 0 ? 'optimal' : 'caution';
-    lrTitle = totalBalance > 0 ? 'Available Cash Cushion' : 'No Reserve Funds';
+    lrTitle = totalBalance > 0 ? 'Cash reserve ready' : 'No cash reserve';
     lrMetric = formatCurrency(totalBalance, currency?.locale, currency?.code);
-    lrDesc = totalBalance > 0
-      ? `You have ${formatCurrency(totalBalance, currency?.locale, currency?.code)} across your wallets. Once you've logged regular monthly expenses, we'll calculate your exact emergency runway.`
-      : `Your wallet balance is currently zero. Prioritize saving an initial cash cushion for unexpected expenses.`;
-    lrTip = 'Financial experts recommend keeping 3 to 6 months of basic living expenses in an accessible emergency fund.';
+    lrSummary = totalBalance > 0
+      ? 'Balance ready; log regular expenses to estimate months of runway.'
+      : 'Wallet balance is zero; aim to build a 3-month emergency buffer.';
+  } else if (runwayMonths >= 24) {
+    lrTone = 'optimal';
+    lrTitle = 'Strong cash runway';
+    lrMetric = '24+ mo';
+    lrSummary = `Covers 2+ years at ${formatCurrency(baselineMonthlyBurn, currency?.locale, currency?.code)}/mo; direct excess to goals.`;
+  } else if (runwayMonths >= 6) {
+    lrTone = 'optimal';
+    lrTitle = 'Solid safety net';
+    lrMetric = `${runwayMonths.toFixed(1)} mo`;
+    lrSummary = `Covers ${runwayMonths.toFixed(1)} months at ${formatCurrency(baselineMonthlyBurn, currency?.locale, currency?.code)}/mo; exceeds 6-mo target.`;
+  } else if (runwayMonths >= 3) {
+    lrTone = 'positive';
+    lrTitle = 'Adequate cash buffer';
+    lrMetric = `${runwayMonths.toFixed(1)} mo`;
+    lrSummary = `Covers ${runwayMonths.toFixed(1)} months at ${formatCurrency(baselineMonthlyBurn, currency?.locale, currency?.code)}/mo; build toward 6 mo.`;
+  } else if (runwayMonths >= 1) {
+    lrTone = 'caution';
+    lrTitle = 'Thin cash buffer';
+    lrMetric = `${runwayMonths.toFixed(1)} mo`;
+    lrSummary = `Covers ${runwayMonths.toFixed(1)} months (${formatCurrency(baselineMonthlyBurn, currency?.locale, currency?.code)}/mo); add weekly toward 3 mo.`;
   } else {
-    if (runwayMonths >= 24) {
-      lrTone = 'optimal';
-      lrTitle = '2+ Years Emergency Cushion';
-      lrMetric = '24+ Months Buffer';
-      lrDesc = `Your total balance of ${formatCurrency(totalBalance, currency?.locale, currency?.code)} provides over 2 years of living expenses at your average historical burn of ${formatCurrency(baselineMonthlyBurn, currency?.locale, currency?.code)}/month.`;
-      lrTip = 'You have achieved exceptional financial peace of mind. Any surplus can be comfortably directed toward long-term goals or investments.';
-    } else if (runwayMonths >= 6) {
-      lrTone = 'optimal';
-      lrTitle = `${runwayMonths.toFixed(1)} Months Emergency Cushion`;
-      lrMetric = `${runwayMonths.toFixed(1)}x Monthly Buffer`;
-      lrDesc = `Your total balance of ${formatCurrency(totalBalance, currency?.locale, currency?.code)} can cover about ${runwayMonths.toFixed(1)} months of expenses at your estimated burn of ${formatCurrency(baselineMonthlyBurn, currency?.locale, currency?.code)}/month.`;
-      lrTip = 'You have achieved a solid 6+ month emergency safety net! Extra savings can be directed toward long-term goals or investments.';
-    } else if (runwayMonths >= 3) {
-      lrTone = 'positive';
-      lrTitle = `${runwayMonths.toFixed(1)} Months Emergency Cushion`;
-      lrMetric = `${runwayMonths.toFixed(1)}x Monthly Buffer`;
-      lrDesc = `Your balance provides approximately ${runwayMonths.toFixed(1)} months of living expenses at ${formatCurrency(baselineMonthlyBurn, currency?.locale, currency?.code)}/month.`;
-      lrTip = 'You have a solid 3-month foundation. Working toward 6 months provides even greater peace of mind.';
-    } else if (runwayMonths >= 1) {
-      lrTone = 'caution';
-      lrTitle = `${runwayMonths.toFixed(1)} Months Living Buffer`;
-      lrMetric = `${runwayMonths.toFixed(1)}x Monthly Buffer`;
-      lrDesc = `Your total balance of ${formatCurrency(totalBalance, currency?.locale, currency?.code)} covers about ${runwayMonths.toFixed(1)} months of typical expenses (${formatCurrency(baselineMonthlyBurn, currency?.locale, currency?.code)}/mo).`;
-      lrTip = 'Aim to set aside a little each week to expand your cash cushion to at least 3 full months.';
-    } else {
-      lrTone = 'warning';
-      lrTitle = 'Low Emergency Buffer (< 1 Month)';
-      lrMetric = `${runwayMonths.toFixed(1)} mo Reserve`;
-      lrDesc = `Your current balance (${formatCurrency(totalBalance, currency?.locale, currency?.code)}) covers less than 1 month of estimated monthly expenses (${formatCurrency(baselineMonthlyBurn, currency?.locale, currency?.code)}/mo).`;
-      lrTip = 'Prioritize building an initial 1-month emergency fund before increasing discretionary spending.';
-    }
+    lrTone = 'warning';
+    lrTitle = 'Low cash buffer';
+    lrMetric = `${runwayMonths.toFixed(1)} mo`;
+    lrSummary = `Under 1 month of expenses (${formatCurrency(baselineMonthlyBurn, currency?.locale, currency?.code)}/mo); prioritize a 1-mo reserve.`;
   }
 
   models.push({
     id: 'emergency-fund',
-    badge: 'EMERGENCY FUND',
-    category: 'Emergency Cushion',
+    badge: 'Buffer',
     tone: lrTone,
     title: lrTitle,
     metric: lrMetric,
-    description: lrDesc,
-    recommendation: lrTip,
+    summary: lrSummary,
     domain: 'runway',
   });
 
@@ -334,15 +296,13 @@ const generateAlgorithmicDiagnostics = (analyticsData, summary, currency) => {
 
   models.push({
     id: 'savings-habit',
-    badge: 'SAVINGS HABIT',
-    category: 'Monthly Habit',
+    badge: 'Habit',
     tone: consistencyScore === 100 ? 'optimal' : consistencyScore >= 66 ? 'positive' : 'caution',
-    title: `${positiveMonths} of ${Math.max(last3Trends.length, 1)} Months in the Green`,
-    metric: `${consistencyScore.toFixed(0)}% Positive Months`,
-    description: `Over the past ${last3Trends.length || 1} months, you earned more than you spent in ${positiveMonths} of them, reflecting steady financial discipline.`,
-    recommendation: consistencyScore === 100
-      ? 'Consistent multi-month savings streak! Keep up this disciplined momentum.'
-      : 'Strive for 3 consecutive months of positive net savings to establish a rock-solid financial foundation.',
+    title: consistencyScore === 100 ? 'Consistent surplus streak' : `${positiveMonths} of ${Math.max(last3Trends.length, 1)} positive months`,
+    metric: `${positiveMonths}/${Math.max(last3Trends.length, 1)} green`,
+    summary: consistencyScore === 100
+      ? `Earned more than spent in all ${Math.max(last3Trends.length, 1)} recent months.`
+      : `Net-positive in ${positiveMonths} of ${Math.max(last3Trends.length, 1)} months; aim for a 3-month streak.`,
     domain: 'trajectory',
   });
 
@@ -391,7 +351,6 @@ const generateAlgorithmicDiagnostics = (analyticsData, summary, currency) => {
 const AnalyticsPage = () => {
   const { token } = useContext(AuthContext);
   const { currency } = useCurrency();
-  const { timeFilter } = useTimeFilter();
   const {
     activeWalletId,
     summary,
@@ -439,29 +398,20 @@ const AnalyticsPage = () => {
     }
   }, [token, navigate]);
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: { opacity: 1, transition: { staggerChildren: 0.08 } },
-  };
-  const itemVariants = {
-    hidden: { y: 14, opacity: 0 },
-    visible: { y: 0, opacity: 1, transition: { duration: 0.25 } },
-  };
-
   const periods = analyticsData?.periods;
-  const monthlyTrendsRaw = analyticsData?.monthlyTrends || [];
 
   const monthlyTrends = useMemo(() => {
-    if (!monthlyTrendsRaw?.length) return [];
+    const raw = analyticsData?.monthlyTrends || [];
+    if (!raw.length) return [];
     const count = timeframe === '3m' ? 3 : timeframe === '12m' ? 12 : 6;
-    const data = monthlyTrendsRaw.slice(-count);
+    const data = raw.slice(-count);
     return data.map((d) => ({
       ...d,
       income: Number(d.income || 0),
       expense: Number(d.expense || 0),
       netBalance: Number(d.netBalance || 0),
     }));
-  }, [monthlyTrendsRaw, timeframe]);
+  }, [analyticsData?.monthlyTrends, timeframe]);
 
   const topExpenseCategories = useMemo(() => {
     return (analyticsData?.topExpenseCategories || []).map((c) => ({
@@ -480,9 +430,7 @@ const AnalyticsPage = () => {
     return diagnosticReport.models.filter((m) => m.domain === selectedDomain);
   }, [diagnosticReport.models, selectedDomain]);
 
-  const insights = analyticsData?.insights || [];
-
-  // Dynamic date and fiscal quarter calculation for obsidian hero card
+  // Dynamic date and fiscal quarter calculation for hero card
   const today = new Date();
   const formattedDate = today.toLocaleDateString('en-GB', {
     weekday: 'short',
@@ -551,71 +499,62 @@ const AnalyticsPage = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#080b11] pt-20 px-4 sm:px-6 lg:px-8 pb-16 font-sans antialiased text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#080b11] pt-16 md:pt-6 px-4 sm:px-6 lg:px-8 pb-16 font-sans antialiased text-slate-900 dark:text-slate-100">
       <div className="max-w-7xl mx-auto">
-        <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-6 sm:space-y-8">
+        <div className="space-y-6 sm:space-y-8">
           
-          {/* Top Hero Card - Obsidian billing reference style */}
-          <motion.div
-            variants={itemVariants}
-            className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-7 shadow-xl shadow-black/5 dark:shadow-black/40 relative z-20"
-          >
-            {/* Top row: Capsule date badge + Live status */}
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200 dark:border-white/[0.06] text-xs font-mono font-medium text-slate-700 dark:text-zinc-300">
-                <Calendar className="w-3.5 h-3.5 text-blue-500" />
-                <span>{formattedDate} • {fiscalQuarter} FY{fyYear}</span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Live Sync
-                </div>
-
-                <Button
-                  variant="outline"
-                  onClick={() => navigate('/')}
-                  icon={ArrowLeft}
-                  className="text-xs py-1.5 px-3 border-slate-200 dark:border-white/10 dark:hover:bg-white/5"
-                >
-                  Dashboard
-                </Button>
-              </div>
-            </div>
-
-            {/* Middle row: Page title & Subtitle */}
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 relative z-30">
-              <div>
+          {/* Top Hero Card */}
+          <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-4 sm:p-6 shadow-xs relative z-20">
+            {/* Title, Date/Quarter, Wallet Selector & Desktop Dashboard Link */}
+            <div className="flex flex-col md:flex-row md:items-start justify-between gap-3.5 mb-4 relative z-30">
+              <div className="min-w-0">
                 <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
                   Analytics & Trends
                 </h1>
-                <p className="text-[11px] sm:text-xs lg:text-sm text-slate-500 dark:text-zinc-400 mt-1 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />
-                  <span>Deep financial health overview, category allocations and multi-period comparisons</span>
-                </p>
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-mono font-medium text-slate-600 dark:text-zinc-300">
+                    <Calendar className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                    <span>{formattedDate} • {fiscalQuarter} FY{fyYear}</span>
+                  </span>
+                  <span className="text-slate-300 dark:text-zinc-700 hidden sm:inline">•</span>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">
+                    Cash flow trends, top categories, and health metrics
+                  </p>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                <WalletSelector align="right" />
+              <div className="flex items-center gap-2.5 shrink-0">
+                <WalletSelector align="right" className="hidden md:block" />
+
+                <div className="hidden sm:block">
+                  <Button
+                    variant="outline"
+                    onClick={() => navigate('/')}
+                    icon={ArrowLeft}
+                    className="h-9 text-xs py-1.5 px-3 border-slate-200 dark:border-white/10 dark:hover:bg-white/5"
+                  >
+                    Dashboard
+                  </Button>
+                </div>
               </div>
             </div>
 
             {/* Bottom row: Timeframe and Chart toggles */}
-            <div className="pt-4 border-t border-slate-100 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#0b0e17] border border-slate-200 dark:border-white/[0.06] text-xs">
-                <span className="px-2 text-slate-400 font-medium text-[11px]">Range:</span>
+            <div className="pt-3.5 border-t border-slate-100 dark:border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="w-full sm:w-auto flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0b0e17] border border-slate-200 dark:border-white/[0.06] text-xs">
+                <span className="hidden sm:inline px-2 text-slate-400 font-medium text-[11px] shrink-0">Range:</span>
                 {[
                   { key: '3m', label: 'Last 3M' },
                   { key: '6m', label: 'Last 6M' },
                   { key: '12m', label: '1 Year' },
                 ].map((item) => (
                   <button
+                    type="button"
                     key={item.key}
                     onClick={() => setTimeframe(item.key)}
-                    className={`px-3 py-1.5 rounded-lg font-medium transition-all duration-150 ${
+                    className={`flex-1 sm:flex-initial min-h-[34px] h-8 sm:h-9 px-2.5 text-xs rounded-lg font-medium transition-all duration-150 whitespace-nowrap cursor-pointer flex items-center justify-center ${
                       timeframe === item.key
-                        ? 'bg-blue-600 text-white font-semibold shadow-sm'
+                        ? 'bg-blue-600 text-white font-semibold shadow-xs'
                         : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-white/5'
                     }`}
                   >
@@ -624,33 +563,37 @@ const AnalyticsPage = () => {
                 ))}
               </div>
 
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0b0e17] border border-slate-200 dark:border-white/[0.06] text-xs">
+              <div className="w-full sm:w-auto flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0b0e17] border border-slate-200 dark:border-white/[0.06] text-xs">
                 <button
+                  type="button"
                   onClick={() => setChartType('bar')}
-                  className={`px-3 py-1.5 rounded-lg font-medium transition-all duration-150 ${
+                  className={`flex-1 sm:flex-initial min-h-[34px] h-8 sm:h-9 px-2.5 text-xs rounded-lg font-medium transition-all duration-150 whitespace-nowrap cursor-pointer flex items-center justify-center ${
                     chartType === 'bar'
-                      ? 'bg-white dark:bg-[#161c2b] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-200 dark:border-white/10'
+                      ? 'bg-white dark:bg-[#161c2b] text-slate-900 dark:text-white font-semibold shadow-xs border border-slate-200 dark:border-white/10'
                       : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  Bars Comparison
+                  <span className="sm:hidden">Bars</span>
+                  <span className="hidden sm:inline">Bars Comparison</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setChartType('area')}
-                  className={`px-3 py-1.5 rounded-lg font-medium transition-all duration-150 ${
+                  className={`flex-1 sm:flex-initial min-h-[34px] h-8 sm:h-9 px-2.5 text-xs rounded-lg font-medium transition-all duration-150 whitespace-nowrap cursor-pointer flex items-center justify-center ${
                     chartType === 'area'
-                      ? 'bg-white dark:bg-[#161c2b] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-200 dark:border-white/10'
+                      ? 'bg-white dark:bg-[#161c2b] text-slate-900 dark:text-white font-semibold shadow-xs border border-slate-200 dark:border-white/10'
                       : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  Net Balance Area
+                  <span className="sm:hidden">Net Balance</span>
+                  <span className="hidden sm:inline">Net Balance Area</span>
                 </button>
               </div>
             </div>
-          </motion.div>
+          </div>
 
-          {/* 4-Card Metric Grid - Obsidian Fintech Style */}
-          <motion.div variants={itemVariants} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 relative z-10">
+          {/* 4-Card Metric Grid */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 relative z-10">
             <ObsidianStatCard
               label="This Month Income"
               value={periods.thisMonth.income}
@@ -687,14 +630,14 @@ const AnalyticsPage = () => {
               badgeText="YTD Total"
               badgeTone="blue"
             />
-          </motion.div>
+          </div>
 
           {/* Charts Row */}
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
             
             {/* Monthly Trend Area / Bar Chart */}
-            <motion.div variants={itemVariants} className="lg:col-span-3">
-              <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-6 shadow-xl shadow-black/5 dark:shadow-black/30">
+            <div className="lg:col-span-3">
+              <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-6 shadow-xs">
                 <div className="flex items-center justify-between mb-5">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200 dark:border-white/5 flex items-center justify-center text-blue-500">
@@ -796,11 +739,11 @@ const AnalyticsPage = () => {
                   </ResponsiveContainer>
                 </div>
               </div>
-            </motion.div>
+            </div>
 
             {/* Category Distribution Pie / Donut */}
-            <motion.div variants={itemVariants} className="lg:col-span-2">
-              <div className="h-full bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-6 shadow-xl shadow-black/5 dark:shadow-black/30 flex flex-col justify-between">
+            <div className="lg:col-span-2">
+              <div className="h-full bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-3">
@@ -857,45 +800,44 @@ const AnalyticsPage = () => {
                   ))}
                 </div>
               </div>
-            </motion.div>
+            </div>
           </div>
 
           {/* Automated Intelligence & Quantitative Diagnostics Engine */}
-          <motion.div variants={itemVariants}>
-            <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-7 shadow-xl shadow-black/5 dark:shadow-black/30">
+          <div>
+            <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-4 sm:p-6 shadow-xs">
               
               {/* Header: Title + Telemetry Status + Re-run Diagnostic Button */}
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-white/[0.06]">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500/20 to-purple-500/20 border border-blue-500/30 flex items-center justify-center text-blue-500 shadow-md shadow-blue-500/10 flex-shrink-0 mt-0.5">
-                    <Sparkles className="w-5 h-5 text-blue-500" />
+                  <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500 flex-shrink-0 mt-0.5">
+                    <Gauge className="w-4.5 h-4.5 text-blue-500" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                         Financial Health & Smart Insights
                       </h3>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        {diagnosticReport.models.length} Key Insights
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        {diagnosticReport.models.length} Insights
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 flex items-center gap-1.5">
-                      <span>Personalized guidance on your savings, spending pace, emergency cushion, and habits</span>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                      Savings, spending pace, cash buffer, and habits at a glance.
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-                  <div className="text-[11px] font-mono text-slate-400 dark:text-zinc-500 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200 dark:border-white/5">
-                    Updated: {telemetryTimestamp}
+                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                  <div className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-zinc-500 px-2.5 h-8 sm:h-9 inline-flex items-center rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200 dark:border-white/5">
+                    Updated {telemetryTimestamp}
                   </div>
 
                   <button
                     type="button"
                     onClick={handleRerunTelemetry}
                     disabled={isRerunningTelemetry}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-70 text-white font-semibold text-xs transition-all shadow-md shadow-blue-600/20 active:scale-[0.98]"
+                    className="min-h-[34px] h-8 sm:h-9 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-70 text-white font-semibold text-xs transition-colors shadow-xs active:scale-[0.98] cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isRerunningTelemetry ? 'animate-spin' : ''}`} />
                     <span>{isRerunningTelemetry ? 'Analyzing...' : 'Refresh Insights'}</span>
@@ -904,11 +846,11 @@ const AnalyticsPage = () => {
               </div>
 
               {/* Composite Financial Health Meter Banner */}
-              <div className="mt-5 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-50 via-slate-50 to-blue-50/30 dark:from-[#0b0e17] dark:via-[#0e1322] dark:to-[#0c192c] border border-slate-200/80 dark:border-white/[0.07]">
+              <div className="mt-4 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-50 via-slate-50 to-blue-50/30 dark:from-[#0b0e17] dark:via-[#0e1322] dark:to-[#0c192c] border border-slate-200/80 dark:border-white/[0.07]">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="flex items-center gap-3.5">
-                    <div className="w-12 h-12 rounded-2xl bg-white dark:bg-[#161c2b] border border-slate-200 dark:border-white/10 flex items-center justify-center flex-shrink-0 shadow-sm">
-                      <Gauge className="w-6 h-6 text-blue-500" />
+                    <div className="w-11 h-11 rounded-2xl bg-white dark:bg-[#161c2b] border border-slate-200 dark:border-white/10 flex items-center justify-center flex-shrink-0 shadow-sm">
+                      <Gauge className="w-5 h-5 text-blue-500" />
                     </div>
                     <div>
                       <div className="flex items-baseline gap-2">
@@ -917,11 +859,11 @@ const AnalyticsPage = () => {
                         </span>
                         <span className="text-xs font-mono text-slate-400">/ 100</span>
                         <span className="ml-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 uppercase tracking-wider">
-                          {diagnosticReport.healthScore >= 80 ? 'Great Financial Shape' : diagnosticReport.healthScore >= 65 ? 'Steady Cash Flow' : 'Needs Attention'}
+                          {diagnosticReport.healthScore >= 80 ? 'Great Shape' : diagnosticReport.healthScore >= 65 ? 'Steady' : 'Needs Attention'}
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                        Overall score based on your savings rate, spending pace, emergency cushion, and monthly habits.
+                        Composite score across savings, pace, buffer, and consistency.
                       </p>
                     </div>
                   </div>
@@ -941,13 +883,13 @@ const AnalyticsPage = () => {
                       </span>
                     </div>
                     <div className="p-2.5 rounded-xl bg-white/80 dark:bg-[#161c2b]/80 border border-slate-200/60 dark:border-white/5">
-                      <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider block">Emergency Buffer</span>
+                      <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider block">Buffer</span>
                       <span className="text-xs font-mono font-bold text-purple-600 dark:text-purple-400 truncate block">
                         {diagnosticReport.runwayText || '0 mo'}
                       </span>
                     </div>
                     <div className="p-2.5 rounded-xl bg-white/80 dark:bg-[#161c2b]/80 border border-slate-200/60 dark:border-white/5">
-                      <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider block">Recent Habit</span>
+                      <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider block">Habit</span>
                       <span className="text-xs font-mono font-bold text-cyan-600 dark:text-cyan-400 truncate block">
                         {diagnosticReport.streakText || 'Consistent'}
                       </span>
@@ -956,7 +898,7 @@ const AnalyticsPage = () => {
                 </div>
 
                 {/* Progress bar */}
-                <div className="w-full bg-slate-200/70 dark:bg-white/10 rounded-full h-2 mt-4 overflow-hidden">
+                <div className="w-full bg-slate-200/70 dark:bg-white/10 rounded-full h-2 mt-3.5 overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-blue-500 via-emerald-500 to-cyan-400 rounded-full transition-all duration-700 shadow-sm"
                     style={{ width: `${diagnosticReport.healthScore}%` }}
@@ -965,22 +907,23 @@ const AnalyticsPage = () => {
               </div>
 
               {/* Domain Filter Ribbon */}
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-3 mt-4 border-b border-slate-100 dark:border-white/[0.06] text-xs">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2.5 mt-3.5 border-b border-slate-100 dark:border-white/[0.06] text-xs">
                 {[
-                  { id: 'all', label: `All Insights (${diagnosticReport.models.length})` },
+                  { id: 'all', label: `All (${diagnosticReport.models.length})` },
                   { id: 'growth', label: 'Savings' },
-                  { id: 'velocity', label: 'Spending Pace' },
+                  { id: 'velocity', label: 'Pace' },
                   { id: 'risk', label: 'Categories' },
                   { id: 'dynamics', label: 'Cash Flow' },
-                  { id: 'runway', label: 'Emergency Fund' },
-                  { id: 'trajectory', label: 'Savings Habit' },
+                  { id: 'runway', label: 'Buffer' },
+                  { id: 'trajectory', label: 'Habit' },
                 ].map((tab) => (
                   <button
+                    type="button"
                     key={tab.id}
                     onClick={() => setSelectedDomain(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-all duration-150 ${
+                    className={`min-h-[34px] h-8 sm:h-9 px-2.5 text-xs rounded-lg font-medium whitespace-nowrap transition-all duration-150 cursor-pointer shrink-0 flex items-center justify-center ${
                       selectedDomain === tab.id
-                        ? 'bg-blue-600 text-white font-semibold shadow-sm'
+                        ? 'bg-blue-600 text-white font-semibold shadow-xs'
                         : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5'
                     }`}
                   >
@@ -990,20 +933,19 @@ const AnalyticsPage = () => {
               </div>
 
               {/* Financial Health Insights Cards Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-4">
                 {filteredModels.map((item) => {
                   const isOptimal = item.tone === 'optimal';
                   const isPositive = item.tone === 'positive';
                   const isCaution = item.tone === 'caution';
-                  const isWarning = item.tone === 'warning';
 
                   const borderClass = isOptimal
-                    ? 'border-emerald-500/30 dark:border-emerald-500/20 hover:border-emerald-500/40'
+                    ? 'border-emerald-500/25 dark:border-emerald-500/20 hover:border-emerald-500/40'
                     : isPositive
-                    ? 'border-blue-500/30 dark:border-blue-500/20 hover:border-blue-500/40'
+                    ? 'border-blue-500/25 dark:border-blue-500/20 hover:border-blue-500/40'
                     : isCaution
-                    ? 'border-amber-500/30 dark:border-amber-500/20 hover:border-amber-500/40'
-                    : 'border-rose-500/30 dark:border-rose-500/20 hover:border-rose-500/40';
+                    ? 'border-amber-500/25 dark:border-amber-500/20 hover:border-amber-500/40'
+                    : 'border-rose-500/25 dark:border-rose-500/20 hover:border-rose-500/40';
 
                   const badgeClass = isOptimal
                     ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
@@ -1034,60 +976,40 @@ const AnalyticsPage = () => {
                   return (
                     <div
                       key={item.id}
-                      className={`p-4 sm:p-5 rounded-2xl bg-slate-50/70 dark:bg-[#0c101a] border ${borderClass} transition-all duration-200 hover:shadow-lg flex flex-col justify-between`}
+                      className={`p-4 rounded-2xl bg-slate-50/70 dark:bg-[#0c101a] border ${borderClass} transition-colors duration-150 flex flex-col justify-between gap-2.5`}
                     >
-                      <div>
-                        {/* Top Meta: Badge + Category + Status */}
-                        <div className="flex items-center justify-between gap-2 mb-2.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border tracking-wider uppercase ${badgeClass}`}>
-                              {item.badge}
-                            </span>
-                            <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
-                              {item.category}
-                            </span>
-                          </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                          {item.badge}
+                        </span>
 
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 uppercase tracking-wider ${badgeClass}`}>
-                            <IconComp className="w-2.5 h-2.5" />
-                            {statusLabel}
-                          </span>
-                        </div>
-
-                        {/* Metric Highlight */}
-                        <div className="mb-2">
-                          <span className={`text-lg sm:text-xl font-extrabold font-mono tracking-tight block ${metricTextClass}`}>
-                            {item.metric}
-                          </span>
-                          <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mt-0.5">
-                            {item.title}
-                          </h4>
-                        </div>
-
-                        {/* Description */}
-                        <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed font-normal">
-                          {item.description}
-                        </p>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 uppercase tracking-wider ${badgeClass}`}>
+                          <IconComp className="w-2.5 h-2.5" />
+                          {statusLabel}
+                        </span>
                       </div>
 
-                      {/* Smart Tip recommendation box */}
-                      <div className="mt-3.5 pt-3 border-t border-slate-200/60 dark:border-white/[0.06] flex items-start gap-2 bg-slate-100/60 dark:bg-white/[0.02] p-2.5 rounded-xl">
-                        <Lightbulb className="w-3.5 h-3.5 text-amber-500 flex-shrink-0 mt-0.5" />
-                        <div className="text-[11px] leading-relaxed">
-                          <span className="font-bold text-slate-900 dark:text-white mr-1.5 text-[10px] uppercase tracking-wider">Smart Tip:</span>
-                          <span className="text-slate-600 dark:text-zinc-300">{item.recommendation}</span>
+                      <div>
+                        <div className={`text-lg sm:text-xl font-extrabold font-mono tracking-tight tabular-nums ${metricTextClass}`}>
+                          {item.metric}
                         </div>
+                        <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+                          {item.title}
+                        </h4>
+                        <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed mt-1.5">
+                          {item.summary}
+                        </p>
                       </div>
                     </div>
                   );
                 })}
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {/* Period Performance Breakdown (Executive 4-Period Grid) */}
-          <motion.div variants={itemVariants}>
-            <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-6 shadow-xl shadow-black/5 dark:shadow-black/30">
+          <div>
+            <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-6 shadow-xs">
               <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-white/[0.06]">
                 <div className="flex items-center gap-2.5">
                   <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500">
@@ -1107,8 +1029,8 @@ const AnalyticsPage = () => {
                 <ObsidianPeriodStat title="Last Month" period={periods.lastMonth} currency={currency} />
               </div>
             </div>
-          </motion.div>
-        </motion.div>
+          </div>
+        </div>
 
         {/* Wallet Management Modal */}
         <WalletManagementModal
@@ -1130,7 +1052,8 @@ const AnalyticsPage = () => {
 };
 
 // Subcomponent: Obsidian Stat Card
-const ObsidianStatCard = ({ label, value, currency, icon: Icon, trendLabel, badgeText, badgeTone = 'blue' }) => {
+const ObsidianStatCard = ({ label, value, currency, icon, trendLabel, badgeText, badgeTone = 'blue' }) => {
+  const IconComponent = icon;
   const badgeStyles = {
     emerald: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20',
     rose: 'bg-rose-500/10 text-rose-500 border-rose-500/20',
@@ -1138,18 +1061,18 @@ const ObsidianStatCard = ({ label, value, currency, icon: Icon, trendLabel, badg
   }[badgeTone] || 'bg-slate-500/10 text-slate-400 border-slate-500/20';
 
   return (
-    <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/15 transition-all duration-200 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-lg shadow-black/5 dark:shadow-black/20">
+    <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/15 transition-colors duration-200 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-xs">
       <div>
         <div className="flex items-center justify-between gap-1.5 mb-1.5 sm:mb-2">
           <span className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider truncate">
             {label}
           </span>
           <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200 dark:border-white/5 flex items-center justify-center text-slate-700 dark:text-zinc-200 flex-shrink-0">
-            <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <IconComponent className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
         </div>
 
-        <div className="font-mono font-bold text-base sm:text-xl lg:text-2xl tracking-tight text-slate-900 dark:text-white truncate">
+        <div className="font-mono font-bold tabular-nums text-base sm:text-xl lg:text-2xl tracking-tight text-slate-900 dark:text-white truncate">
           {formatCurrency(value, currency.locale, currency.code)}
         </div>
       </div>

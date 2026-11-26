@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion as Motion, AnimatePresence } from 'framer-motion';
 import {
   X,
   ArrowLeftRight,
@@ -9,7 +9,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Calendar,
-  FileText,
   AlertTriangle,
 } from 'lucide-react';
 import { useWallet } from '../context/WalletContext';
@@ -28,30 +27,46 @@ const TransferModal = ({ isOpen, onClose }) => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const wasOpenRef = React.useRef(false);
 
-  // Set default source wallet when opened
+  // Reset form fields only when modal is first opened
   useEffect(() => {
-    if (isOpen) {
+    const isOpening = isOpen && !wasOpenRef.current;
+    if (isOpening) {
       setError('');
       setSuccess('');
       setAmount('');
       setDescription('');
       setDate(new Date().toISOString().split('T')[0]);
+      setFromWalletId('');
+      setToWalletId('');
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen]);
 
-      if (activeWalletId && activeWalletId !== 'all') {
-        setFromWalletId(activeWalletId);
-        // Find first destination different from active
-        const dest = activeWallets.find((w) => w._id !== activeWalletId);
-        setToWalletId(dest?._id || '');
-      } else if (activeWallets.length >= 2) {
-        setFromWalletId(activeWallets[0]._id);
-        setToWalletId(activeWallets[1]._id);
-      } else if (activeWallets.length === 1) {
-        setFromWalletId(activeWallets[0]._id);
-        setToWalletId('');
+  // Populate default source/destination wallets once activeWallets is available
+  useEffect(() => {
+    if (!isOpen || activeWallets.length === 0) return;
+
+    const preferredFrom =
+      activeWalletId &&
+      activeWalletId !== 'all' &&
+      activeWallets.some((w) => w._id === activeWalletId)
+        ? activeWalletId
+        : activeWallets[0]._id;
+
+    const resolvedFrom = fromWalletId || preferredFrom;
+    if (!fromWalletId) {
+      setFromWalletId(resolvedFrom);
+    }
+
+    if (!toWalletId || toWalletId === resolvedFrom) {
+      const dest = activeWallets.find((w) => w._id !== resolvedFrom);
+      if (dest?._id && dest._id !== toWalletId) {
+        setToWalletId(dest._id);
       }
     }
-  }, [isOpen, activeWalletId, activeWallets]);
+  }, [isOpen, activeWallets, activeWalletId, fromWalletId, toWalletId]);
 
   useEffect(() => {
     if (isOpen) {
@@ -119,7 +134,7 @@ const TransferModal = ({ isOpen, onClose }) => {
       {isOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto">
           {/* Backdrop */}
-          <motion.div
+          <Motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -129,7 +144,7 @@ const TransferModal = ({ isOpen, onClose }) => {
           />
           {/* Centering Wrapper */}
           <div className="min-h-full flex items-center justify-center p-4 sm:p-6 relative pointer-events-none">
-            <motion.div
+            <Motion.div
               initial={{ opacity: 0, scale: 0.97, y: 6 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -153,9 +168,10 @@ const TransferModal = ({ isOpen, onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
+            className="w-9 h-9 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 transition-colors flex items-center justify-center cursor-pointer shrink-0"
+            aria-label="Close modal"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4 pointer-events-none" />
           </button>
         </div>
 
@@ -187,7 +203,7 @@ const TransferModal = ({ isOpen, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold shadow hover:bg-blue-700"
+              className="h-9 px-4 rounded-xl bg-blue-600 text-white text-xs font-semibold shadow hover:bg-blue-700 transition-colors inline-flex items-center justify-center cursor-pointer whitespace-nowrap"
             >
               Close
             </button>
@@ -298,7 +314,9 @@ const TransferModal = ({ isOpen, onClose }) => {
                     onClick={(e) => {
                       try {
                         e.target.showPicker?.();
-                      } catch (err) {}
+                      } catch {
+                        // Ignore unsupported showPicker environments
+                      }
                     }}
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:[color-scheme:dark] cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none"
                   />
@@ -348,22 +366,22 @@ const TransferModal = ({ isOpen, onClose }) => {
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-sm font-medium rounded-xl text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                className="h-9 px-3.5 text-xs font-medium rounded-xl text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex items-center justify-center cursor-pointer whitespace-nowrap"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting || !fromWalletId || !toWalletId || numAmount <= 0}
-                className="px-5 py-2 text-sm font-semibold rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white shadow-md transition-all disabled:opacity-50 flex items-center space-x-1.5"
+                className="h-9 px-4 text-xs font-semibold rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white shadow-md transition-all disabled:opacity-50 flex items-center justify-center space-x-1.5 cursor-pointer whitespace-nowrap"
               >
-                <ArrowLeftRight className="w-4 h-4" />
+                <ArrowLeftRight className="w-3.5 h-3.5" />
                 <span>{isSubmitting ? 'Transferring...' : 'Confirm Transfer'}</span>
               </button>
             </div>
           </form>
         )}
-            </motion.div>
+            </Motion.div>
           </div>
         </div>
       )}

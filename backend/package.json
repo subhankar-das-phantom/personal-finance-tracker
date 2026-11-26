@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "server.js",
   "scripts": {
-    "test": "node --test tests/multi-wallet.test.js",
+    "test": "node --test tests/multi-wallet.test.js tests/debt-emi.test.js",
     "migrate:wallets": "node migrations/migrate-wallets.js",
     "migrate:wallets:dry": "node migrations/migrate-wallets.js --dry-run",
     "start": "node server.js",

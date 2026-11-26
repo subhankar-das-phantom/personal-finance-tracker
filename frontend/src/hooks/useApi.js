@@ -17,7 +17,7 @@ export const useApi = (endpoint, options = {}) => {
     endpoint,   // null key = don't fetch
     fetcher,
     {
-      revalidateOnFocus: true,      // re-fetch when user tabs back
+      revalidateOnFocus: false,     // do not re-fetch and clear forms when user switches browser tabs
       revalidateOnReconnect: true,  // re-fetch when network reconnects
       dedupingInterval: 2000,       // dedupe identical requests within 2s
       errorRetryCount: 3,           // retry failed requests up to 3 times

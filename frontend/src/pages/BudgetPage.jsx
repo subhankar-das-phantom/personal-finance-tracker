@@ -1,40 +1,32 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useApi } from '../hooks/useApi';
-import { 
-  Target, 
-  Plus, 
-  TrendingUp, 
-  AlertCircle, 
-  Coins, 
+import {
+  Target,
+  Plus,
+  TrendingUp,
+  AlertCircle,
+  Coins,
   Calendar,
   PieChart,
   ArrowUp,
-  Loader2,
   RefreshCw,
-  Sparkles,
   TrendingDown,
-  Clock,
   ShieldCheck,
-  PlusCircle,
-  ArrowLeft
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import BudgetForm from '../components/BudgetForm';
 import BudgetList from '../components/BudgetList';
 import BudgetProgress from '../components/BudgetProgress';
 import api from '../services/api';
 import { AuthContext } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
-import { useTimeFilter } from '../context/TimeFilterContext';
 import { formatCurrency } from '../utils/currency';
-import Button from '../components/common/Button';
+
+const MotionDiv = motion.div;
 
 const BudgetPage = () => {
   const { token } = useContext(AuthContext);
   const { currency } = useCurrency();
-  const { timeFilter } = useTimeFilter();
-  const navigate = useNavigate();
 
   const { data: budgetGoalsRaw, isLoading: isGoalsLoading, mutate: mutateGoals, isValidating: isGoalsValidating } = useApi(token ? '/budget' : null);
   const { data: budgetProgressRaw, isLoading: isProgressLoading, mutate: mutateProgress, isValidating: isProgressValidating } = useApi(token ? '/budget/progress' : null, { refreshInterval: 30000 });
@@ -135,82 +127,60 @@ const BudgetPage = () => {
                         currentMonthIdx >= 9 && currentMonthIdx <= 11 ? 'Q3' : 'Q4';
   const fyYear = currentMonthIdx >= 3 ? `${currentYear}-${(currentYear + 1).toString().slice(-2)}` : `${currentYear - 1}-${currentYear.toString().slice(-2)}`;
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: { opacity: 1, transition: { staggerChildren: 0.08 } }
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, y: 14 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.25 } }
-  };
-
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#080b11] pt-20 pb-20 px-4 sm:px-6 lg:px-8 font-sans antialiased text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#080b11] pt-16 md:pt-6 pb-20 px-4 sm:px-6 lg:px-8 font-sans antialiased text-slate-900 dark:text-slate-100">
       <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8">
         
-        {/* Top Hero Card - Obsidian billing reference style */}
-        <motion.div
-          variants={itemVariants}
-          initial="hidden"
-          animate="visible"
-          className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-7 shadow-xl shadow-black/5 dark:shadow-black/40 relative overflow-hidden"
-        >
-          {/* Top row: Capsule date badge + Live status */}
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200 dark:border-white/[0.06] text-xs font-mono font-medium text-slate-700 dark:text-zinc-300">
-              <Calendar className="w-3.5 h-3.5 text-blue-500" />
-              <span>{formattedDate} • {fiscalQuarter} FY{fyYear}</span>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Live Budgeting
-              </div>
-
-              <button
-                onClick={refreshData}
-                disabled={isRefreshing}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 text-slate-600 dark:text-zinc-400 transition-colors"
-                title="Refresh budget metrics"
-              >
-                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-blue-500' : ''}`} />
-              </button>
-            </div>
-          </div>
-
-          {/* Middle row: Title & Primary Action Button (+ New Budget Goal matching screenshot) */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
+        {/* Top Hero Card */}
+        <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-4 sm:p-6 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3.5">
+            <div className="min-w-0">
               <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
                 Budget Management
               </h1>
-              <p className="text-[11px] sm:text-xs lg:text-sm text-slate-500 dark:text-zinc-400 mt-1 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />
-                <span>Track monthly spending limits, monitor category pacing and prevent overruns for {currentMonth}</span>
-              </p>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1">
+                <span className="inline-flex items-center gap-1.5 text-xs font-mono font-medium text-slate-600 dark:text-zinc-300">
+                  <Calendar className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                  <span>{formattedDate} • {fiscalQuarter} FY{fyYear}</span>
+                </span>
+                <span className="text-slate-300 dark:text-zinc-700 hidden sm:inline">•</span>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">
+                  Monthly category limits and spending pace for {currentMonth}
+                </p>
+              </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
               <button
+                type="button"
+                onClick={refreshData}
+                disabled={isRefreshing}
+                className="min-h-[36px] min-w-[36px] h-9 w-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#151c2a] hover:bg-slate-200 dark:hover:bg-[#1c2538] text-slate-600 dark:text-zinc-300 transition-colors cursor-pointer flex items-center justify-center shrink-0"
+                title="Refresh budget metrics"
+                aria-label="Refresh budget metrics"
+              >
+                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-blue-500' : ''}`} />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => {
                   setEditingGoal(null);
                   setShowForm(true);
                 }}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-blue-600/25 transition-all duration-150 active:scale-[0.98]"
+                className="flex-1 sm:flex-initial min-h-[36px] h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs sm:text-sm shadow-xs transition-colors duration-150 active:scale-[0.98] cursor-pointer"
               >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>+ Budget Goal</span>
+                <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
+                <span>Budget Goal</span>
               </button>
             </div>
           </div>
-        </motion.div>
+        </div>
 
         {/* Success / Error Alerts */}
         <AnimatePresence>
           {successMessage && (
-            <motion.div
+            <MotionDiv
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
@@ -218,11 +188,11 @@ const BudgetPage = () => {
             >
               <ShieldCheck className="h-4 w-4 flex-shrink-0" />
               <span>{successMessage}</span>
-            </motion.div>
+            </MotionDiv>
           )}
           
           {error && (
-            <motion.div
+            <MotionDiv
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
@@ -230,7 +200,7 @@ const BudgetPage = () => {
             >
               <AlertCircle className="h-4 w-4 flex-shrink-0" />
               <span>{error}</span>
-            </motion.div>
+            </MotionDiv>
           )}
         </AnimatePresence>
 
@@ -243,11 +213,11 @@ const BudgetPage = () => {
         ) : (
           <div className="space-y-6 sm:space-y-8">
             
-            {/* 4-Card Metric Grid - Obsidian Fintech Style */}
+            {/* 4-Card Metric Grid */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               
               {/* Card 1: Total Budget */}
-              <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/15 transition-all duration-200 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-lg shadow-black/5 dark:shadow-black/20">
+              <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/15 transition-colors duration-200 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-xs">
                 <div>
                   <div className="flex items-center justify-between gap-1.5 mb-2 sm:mb-3">
                     <span className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider truncate">
@@ -257,7 +227,7 @@ const BudgetPage = () => {
                       <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
                   </div>
-                  <div className="font-mono font-bold text-base sm:text-xl lg:text-2xl tracking-tight text-slate-900 dark:text-white truncate">
+                  <div className="font-mono font-bold tabular-nums text-base sm:text-xl lg:text-2xl tracking-tight text-slate-900 dark:text-white truncate">
                     {formatCurrency(stats.totalBudget, currency.locale, currency.code)}
                   </div>
                 </div>
@@ -272,7 +242,7 @@ const BudgetPage = () => {
               </div>
 
               {/* Card 2: Total Spent */}
-              <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/15 transition-all duration-200 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-lg shadow-black/5 dark:shadow-black/20">
+              <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/15 transition-colors duration-200 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-xs">
                 <div>
                   <div className="flex items-center justify-between gap-1.5 mb-2 sm:mb-3">
                     <span className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider truncate">
@@ -282,12 +252,12 @@ const BudgetPage = () => {
                       <TrendingDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
                   </div>
-                  <div className="font-mono font-bold text-base sm:text-xl lg:text-2xl tracking-tight text-slate-900 dark:text-white truncate">
+                  <div className="font-mono font-bold tabular-nums text-base sm:text-xl lg:text-2xl tracking-tight text-slate-900 dark:text-white truncate">
                     {formatCurrency(stats.totalSpent, currency.locale, currency.code)}
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-1.5 mt-2.5 pt-2.5 sm:mt-3 sm:pt-3 border-t border-slate-100 dark:border-white/[0.04]">
-                  <span className="text-[10px] sm:text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                  <span className="text-[10px] sm:text-[11px] text-slate-500 dark:text-zinc-400 tabular-nums truncate">
                     {stats.overallPercentageUsed.toFixed(1)}% consumed
                   </span>
                   <span className={`text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded-md border font-mono flex-shrink-0 ${
@@ -301,7 +271,7 @@ const BudgetPage = () => {
               </div>
 
               {/* Card 3: Remaining */}
-              <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/15 transition-all duration-200 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-lg shadow-black/5 dark:shadow-black/20">
+              <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/15 transition-colors duration-200 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-xs">
                 <div>
                   <div className="flex items-center justify-between gap-1.5 mb-2 sm:mb-3">
                     <span className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider truncate">
@@ -311,7 +281,7 @@ const BudgetPage = () => {
                       <ArrowUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
                   </div>
-                  <div className={`font-mono font-bold text-base sm:text-xl lg:text-2xl tracking-tight truncate ${
+                  <div className={`font-mono font-bold tabular-nums text-base sm:text-xl lg:text-2xl tracking-tight truncate ${
                     stats.totalRemaining < 0 ? 'text-rose-500' : 'text-slate-900 dark:text-white'
                   }`}>
                     {formatCurrency(Math.abs(stats.totalRemaining), currency.locale, currency.code)}
@@ -332,7 +302,7 @@ const BudgetPage = () => {
               </div>
 
               {/* Card 4: Categories */}
-              <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/15 transition-all duration-200 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-lg shadow-black/5 dark:shadow-black/20">
+              <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/15 transition-colors duration-200 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-xs">
                 <div>
                   <div className="flex items-center justify-between gap-1.5 mb-2 sm:mb-3">
                     <span className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider truncate">
@@ -342,7 +312,7 @@ const BudgetPage = () => {
                       <PieChart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
                   </div>
-                  <div className="font-mono font-bold text-base sm:text-xl lg:text-2xl tracking-tight text-slate-900 dark:text-white truncate">
+                  <div className="font-mono font-bold tabular-nums text-base sm:text-xl lg:text-2xl tracking-tight text-slate-900 dark:text-white truncate">
                     {stats.categoriesCount}
                   </div>
                 </div>
@@ -365,7 +335,7 @@ const BudgetPage = () => {
                 {budgetProgress && budgetProgress.budgetProgress.length > 0 ? (
                   <BudgetProgress progress={budgetProgress} />
                 ) : (
-                  <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-8 text-center shadow-xl shadow-black/5 dark:shadow-black/30">
+                  <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-8 text-center shadow-xs">
                     <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-[#161c2b] border border-slate-200 dark:border-white/5 flex items-center justify-center text-slate-400 mx-auto mb-3">
                       <TrendingUp className="h-6 w-6" />
                     </div>
@@ -381,20 +351,21 @@ const BudgetPage = () => {
 
               {/* Right Column: Goal Management Card */}
               <div>
-                <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-6 shadow-xl shadow-black/5 dark:shadow-black/30">
-                  <div className="flex items-center justify-between mb-5 pb-3 border-b border-slate-100 dark:border-white/[0.06]">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500">
+                <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-6 shadow-xs">
+                  <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b border-slate-100 dark:border-white/[0.06]">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500 shrink-0">
                         <Target className="w-3.5 h-3.5" />
                       </div>
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white">Active Budget Targets</h3>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">Active Budget Targets</h3>
                     </div>
                     <button
+                      type="button"
                       onClick={() => {
                         setEditingGoal(null);
                         setShowForm(true);
                       }}
-                      className="text-xs font-semibold text-blue-500 hover:text-blue-400 transition-colors inline-flex items-center gap-1"
+                      className="min-h-[36px] h-9 px-2.5 rounded-lg text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition-colors inline-flex items-center gap-1 shrink-0 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" /> Add Target
                     </button>
@@ -415,7 +386,7 @@ const BudgetPage = () => {
                         No targets defined
                       </p>
                       <p className="text-slate-500 dark:text-zinc-400 text-xs mt-1">
-                        Click "+ Budget Goal" to create limits for Dining, Shopping, Bills & more.
+                        Click "Budget Goal" to create limits for Dining, Shopping, Bills & more.
                       </p>
                     </div>
                   )}
@@ -431,7 +402,7 @@ const BudgetPage = () => {
         {showForm && (
           <div className="fixed inset-0 z-50 overflow-y-auto">
             {/* Backdrop */}
-            <motion.div
+            <MotionDiv
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -444,7 +415,7 @@ const BudgetPage = () => {
             />
             {/* Centering Wrapper */}
             <div className="min-h-full flex items-center justify-center p-4 sm:p-6 relative pointer-events-none">
-              <motion.div
+              <MotionDiv
                 initial={{ opacity: 0, scale: 0.96, y: 8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96, y: 8 }}
@@ -460,7 +431,7 @@ const BudgetPage = () => {
                   onSubmit={handleSubmit}
                   goal={editingGoal}
                 />
-              </motion.div>
+              </MotionDiv>
             </div>
           </div>
         )}

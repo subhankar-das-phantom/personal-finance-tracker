@@ -1,6 +1,5 @@
 // frontend/src/components/BudgetForm.jsx
 import React, { useState, useEffect, useContext } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { X, Target, Coins, Calendar, Tag, Save, Loader, AlertCircle } from 'lucide-react';
 import api from '../services/api';
 import { AuthContext } from '../context/AuthContext';
@@ -28,8 +27,11 @@ const BudgetForm = ({ onClose, onSubmit, goal = null }) => {
   const currentYear = new Date().getFullYear();
   const years = Array.from({ length: 3 }, (_, i) => currentYear + i);
 
+  const prevGoalIdRef = React.useRef(goal?._id);
+
   useEffect(() => {
-    if (goal) {
+    if (goal && (!prevGoalIdRef.current || goal._id !== prevGoalIdRef.current)) {
+      prevGoalIdRef.current = goal._id;
       setFormData({
         category: goal.category,
         customCategory: '',

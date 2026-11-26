@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Wallet,
@@ -7,13 +8,18 @@ import {
   ArrowLeftRight,
   Settings,
   Check,
-  Sparkles,
+  X,
 } from 'lucide-react';
 import { useWallet } from '../context/WalletContext';
 import { formatCurrency } from '../utils/currency';
 import { useCurrency } from '../context/CurrencyContext';
 
-const WalletSelector = ({ className = '', align = 'auto' }) => {
+const MotionDiv = motion.div;
+
+const DROPDOWN_WIDTH = 352; // 22rem (sm:w-88)
+const VIEWPORT_MARGIN = 12;
+
+const WalletSelector = ({ className = '', align = 'auto', compact = false }) => {
   const {
     activeWallets,
     activeWallet,
@@ -27,123 +33,139 @@ const WalletSelector = ({ className = '', align = 'auto' }) => {
   const { currency } = useCurrency();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
-  const [dropdownAlign, setDropdownAlign] = useState(() => (align === 'auto' ? 'right' : align));
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
+
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+  const [desktopPos, setDesktopPos] = useState({ top: 0, left: 12 });
+
+  const updatePosition = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const mobile = vw < 640;
+    setIsMobile(mobile);
+
+    if (!mobile && triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      const maxLeft = Math.max(VIEWPORT_MARGIN, vw - DROPDOWN_WIDTH - VIEWPORT_MARGIN);
+
+      let preferRight = align === 'right';
+      if (align === 'auto') {
+        const spaceRight = vw - rect.left;
+        preferRight = spaceRight < DROPDOWN_WIDTH + VIEWPORT_MARGIN || rect.left > vw / 2;
+      }
+
+      const rawLeft = preferRight ? rect.right - DROPDOWN_WIDTH : rect.left;
+      const clampedLeft = Math.min(Math.max(VIEWPORT_MARGIN, rawLeft), maxLeft);
+
+      const estimatedHeight = 360;
+      const spaceBelow = vh - rect.bottom - 8;
+      const top =
+        spaceBelow < 220 && rect.top > estimatedHeight
+          ? Math.max(VIEWPORT_MARGIN, rect.top - estimatedHeight - 8)
+          : Math.min(rect.bottom + 8, vh - 160);
+
+      setDesktopPos({ top, left: clampedLeft });
+    }
+  }, [align]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+      const inTrigger = dropdownRef.current?.contains(e.target);
+      const inMenu = menuRef.current?.contains(e.target);
+      if (!inTrigger && !inMenu) {
         setIsOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
-  useEffect(() => {
-    if (align !== 'auto') {
-      setDropdownAlign(align);
-      return;
-    }
-    const updateAlign = () => {
-      if (dropdownRef.current) {
-        const rect = dropdownRef.current.getBoundingClientRect();
-        const viewportWidth = window.innerWidth;
-        const spaceRight = viewportWidth - rect.right;
-
-        // If less than 350px on the right or located in the right half of the screen
-        if (spaceRight < 340 || rect.left > viewportWidth / 2) {
-          setDropdownAlign('right');
-        } else {
-          setDropdownAlign('left');
-        }
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
       }
     };
 
     if (isOpen) {
-      updateAlign();
-      window.addEventListener('resize', updateAlign);
-      return () => window.removeEventListener('resize', updateAlign);
+      document.addEventListener('mousedown', handleClickOutside);
+      window.addEventListener('keydown', handleKeyDown);
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+        window.removeEventListener('keydown', handleKeyDown);
+      };
     }
-  }, [isOpen, align]);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isOpen, updatePosition]);
 
   const selectedTitle = activeWallet ? activeWallet.name : 'All Wallets';
   const selectedBalance = activeWallet ? activeWallet.balance : summary.totalBalance;
 
-  return (
-    <div className={`relative ${className}`} ref={dropdownRef}>
-      {/* Trigger Button */}
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center space-x-3 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#161c2b] hover:bg-slate-100 dark:hover:bg-[#1f273d] transition-all duration-150 text-left group shadow-sm"
-        aria-label="Select wallet"
-        aria-expanded={isOpen}
-      >
-        <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm shadow-blue-600/30 flex-shrink-0">
-          {activeWallet ? <Wallet className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
-        </div>
+  const menuContent = (
+    <AnimatePresence>
+      {isOpen && (
+        <>
+          {/* Mobile Backdrop */}
+          {isMobile && (
+            <MotionDiv
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              onClick={() => setIsOpen(false)}
+              className="fixed inset-0 bg-black/40 backdrop-blur-[1px] z-[60] sm:hidden"
+              aria-hidden="true"
+            />
+          )}
 
-        <div className="flex flex-col min-w-0 pr-1">
-          <div className="flex items-center space-x-1.5">
-            <span className="text-[10px] font-semibold text-slate-400 dark:text-zinc-400 uppercase tracking-wider">
-              {activeWallet ? 'Wallet' : 'Overview'}
-            </span>
-            {activeWallet?.isArchived && (
-              <span className="text-[9px] px-1.5 py-0.2 bg-amber-500/10 text-amber-500 border border-amber-500/20 rounded font-medium">
-                Archived
-              </span>
-            )}
-          </div>
-          <div className="flex items-baseline space-x-2 truncate">
-            <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate max-w-[120px] sm:max-w-[160px]">
-              {selectedTitle}
-            </span>
-            <span className="text-xs font-mono font-bold text-blue-500">
-              {formatCurrency(selectedBalance, currency)}
-            </span>
-          </div>
-        </div>
-
-        <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-white transition-transform duration-150 flex-shrink-0 ${
-            isOpen ? 'rotate-180' : ''
-          }`}
-        />
-      </button>
-
-      {/* Dropdown Menu */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
+          {/* Dropdown Panel: inset-x-3 fixed on mobile, viewport-clamped fixed on sm+ */}
+          <MotionDiv
+            ref={menuRef}
             initial={{ opacity: 0, y: 6, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.98 }}
-            transition={{ duration: 0.12 }}
-            className={`absolute ${
-              dropdownAlign === 'left' ? 'left-0' : 'right-0'
-            } mt-2 w-80 sm:w-88 max-w-[calc(100vw-2rem)] rounded-2xl bg-white dark:bg-[#10141e] border border-slate-200 dark:border-white/10 shadow-2xl shadow-black/40 z-50 overflow-hidden font-sans`}
+            transition={{ duration: 0.14 }}
+            style={
+              isMobile
+                ? undefined
+                : { top: `${desktopPos.top}px`, left: `${desktopPos.left}px`, width: `${DROPDOWN_WIDTH}px` }
+            }
+            className={
+              isMobile
+                ? 'fixed inset-x-3 top-16 z-[70] w-auto rounded-2xl bg-white dark:bg-[#10141e] border border-slate-200 dark:border-white/10 shadow-2xl shadow-black/40 overflow-hidden font-sans'
+                : 'fixed z-[70] max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white dark:bg-[#10141e] border border-slate-200 dark:border-white/10 shadow-2xl shadow-black/40 overflow-hidden font-sans'
+            }
+            role="dialog"
+            aria-label="Wallet selector menu"
           >
             {/* Header */}
-            <div className="p-3 bg-slate-50 dark:bg-[#161c2b] border-b border-slate-200 dark:border-white/[0.06] flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-700 dark:text-zinc-300 uppercase tracking-wider flex items-center text-[11px]">
-                <Sparkles className="w-3.5 h-3.5 mr-1 text-blue-500" />
-                Wallets ({activeWallets.length})
+            <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-[#161c2b] border-b border-slate-200 dark:border-white/[0.06] flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-700 dark:text-zinc-300 uppercase tracking-wider flex items-center gap-1.5 text-[11px]">
+                <Wallet className="w-3.5 h-3.5 text-blue-500" />
+                <span>Wallets ({activeWallets.length})</span>
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  setIsOpen(false);
-                  setIsTransferModalOpen(true);
-                }}
-                className="text-blue-500 hover:text-blue-400 flex items-center space-x-1 font-semibold text-xs"
+                onClick={() => setIsOpen(false)}
+                className="sm:hidden min-w-[36px] min-h-[36px] -mr-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white flex items-center justify-center"
+                aria-label="Close wallet menu"
               >
-                <ArrowLeftRight className="w-3.5 h-3.5" />
-                <span>Transfer</span>
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Wallets List */}
-            <div className="max-h-60 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+            <div className="max-h-64 overflow-y-auto p-2 space-y-1 custom-scrollbar">
               {/* Option: All Wallets Combined Overview */}
               <button
                 type="button"
@@ -151,7 +173,7 @@ const WalletSelector = ({ className = '', align = 'auto' }) => {
                   setActiveWalletId('all');
                   setIsOpen(false);
                 }}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors duration-150 ${
+                className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors duration-150 ${
                   activeWalletId === 'all'
                     ? 'bg-blue-500/10 border border-blue-500/20 text-blue-500'
                     : 'hover:bg-slate-50 dark:hover:bg-[#161c2b] text-slate-700 dark:text-zinc-200 border border-transparent'
@@ -178,7 +200,7 @@ const WalletSelector = ({ className = '', align = 'auto' }) => {
                 </div>
 
                 <div className="flex items-center space-x-2 flex-shrink-0 ml-2">
-                  <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">
+                  <span className="text-xs font-mono font-bold tabular-nums text-slate-900 dark:text-white">
                     {formatCurrency(summary.totalBalance, currency)}
                   </span>
                   {activeWalletId === 'all' && (
@@ -198,7 +220,7 @@ const WalletSelector = ({ className = '', align = 'auto' }) => {
                       setActiveWalletId(wallet._id);
                       setIsOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors duration-150 ${
+                    className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors duration-150 ${
                       isSelected
                         ? 'bg-blue-500/10 border border-blue-500/20 text-blue-500'
                         : 'hover:bg-slate-50 dark:hover:bg-[#161c2b] text-slate-700 dark:text-zinc-200 border border-transparent'
@@ -226,11 +248,14 @@ const WalletSelector = ({ className = '', align = 'auto' }) => {
 
                     <div className="flex items-center space-x-2 flex-shrink-0 ml-2">
                       <span
-                        className={`text-xs font-mono font-bold ${
+                        className={`text-xs font-mono font-bold tabular-nums ${
                           wallet.balance >= 0 ? 'text-slate-900 dark:text-white' : 'text-rose-500'
                         }`}
                       >
-                        {formatCurrency(wallet.balance, { code: wallet.currency, locale: currency?.locale })}
+                        {formatCurrency(wallet.balance, {
+                          code: wallet.currency,
+                          locale: currency?.locale,
+                        })}
                       </span>
                       {isSelected && (
                         <Check className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />
@@ -249,7 +274,7 @@ const WalletSelector = ({ className = '', align = 'auto' }) => {
                   setIsOpen(false);
                   setIsTransferModalOpen(true);
                 }}
-                className="flex-1 flex items-center justify-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-200/50 dark:hover:bg-white/5 border border-slate-200 dark:border-white/10 transition-colors"
+                className="flex-1 min-h-[44px] flex items-center justify-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-300 hover:bg-slate-200/50 dark:hover:bg-white/5 border border-slate-200 dark:border-white/10 transition-colors"
               >
                 <ArrowLeftRight className="w-3.5 h-3.5 text-blue-500" />
                 <span>Transfer</span>
@@ -261,15 +286,86 @@ const WalletSelector = ({ className = '', align = 'auto' }) => {
                   setIsOpen(false);
                   setIsManageWalletsOpen(true);
                 }}
-                className="flex-1 flex items-center justify-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-200/50 dark:hover:bg-white/5 border border-slate-200 dark:border-white/10 transition-colors"
+                className="flex-1 min-h-[44px] flex items-center justify-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-300 hover:bg-slate-200/50 dark:hover:bg-white/5 border border-slate-200 dark:border-white/10 transition-colors"
               >
                 <Settings className="w-3.5 h-3.5 text-slate-400" />
                 <span>Manage</span>
               </button>
             </div>
-          </motion.div>
+          </MotionDiv>
+        </>
+      )}
+    </AnimatePresence>
+  );
+
+  return (
+    <div className={`relative ${className}`} ref={dropdownRef}>
+      {/* Trigger Button */}
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        className={
+          compact
+            ? 'flex items-center gap-2 px-2.5 py-1.5 min-h-[44px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#161c2b] hover:bg-slate-100 dark:hover:bg-[#1f273d] transition-colors duration-150 text-left group'
+            : 'flex items-center space-x-3 px-3.5 py-2 min-h-[44px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#161c2b] hover:bg-slate-100 dark:hover:bg-[#1f273d] transition-colors duration-150 text-left group'
+        }
+        aria-label="Select wallet"
+        aria-expanded={isOpen}
+      >
+        <div
+          className={`${
+            compact ? 'w-6 h-6 rounded-md' : 'w-7 h-7 rounded-lg'
+          } bg-blue-600 flex items-center justify-center text-white flex-shrink-0`}
+        >
+          {activeWallet ? (
+            <Wallet className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+          ) : (
+            <Globe className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+          )}
+        </div>
+
+        {compact ? (
+          <div className="flex flex-col min-w-0">
+            <span className="text-[11px] font-bold leading-tight text-slate-900 dark:text-white truncate max-w-[82px]">
+              {selectedTitle}
+            </span>
+            <span className="text-[11px] font-mono font-bold tabular-nums leading-tight text-blue-500 truncate">
+              {formatCurrency(selectedBalance, currency)}
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-col min-w-0 pr-1">
+            <div className="flex items-center space-x-1.5">
+              <span className="text-[10px] font-semibold text-slate-400 dark:text-zinc-400 uppercase tracking-wider">
+                {activeWallet ? 'Wallet' : 'Overview'}
+              </span>
+              {activeWallet?.isArchived && (
+                <span className="text-[9px] px-1.5 py-0.2 bg-amber-500/10 text-amber-500 border border-amber-500/20 rounded font-medium">
+                  Archived
+                </span>
+              )}
+            </div>
+            <div className="flex items-baseline space-x-2 truncate">
+              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate max-w-[120px] sm:max-w-[160px]">
+                {selectedTitle}
+              </span>
+              <span className="text-xs font-mono font-bold tabular-nums text-blue-500">
+                {formatCurrency(selectedBalance, currency)}
+              </span>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
+
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-white transition-transform duration-150 flex-shrink-0 ${
+            isOpen ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {/* Portal Dropdown Menu to escape backdrop-filter / transform / overflow ancestors */}
+      {typeof document !== 'undefined' ? createPortal(menuContent, document.body) : menuContent}
     </div>
   );
 };

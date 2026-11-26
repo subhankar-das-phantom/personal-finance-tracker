@@ -28,14 +28,30 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
     token ? 'transactions/categories' : null
   );
 
-  const [formData, setFormData] = useState({
-    type: 'expense',
-    category: '',
-    customCategory: '',
-    amount: '',
-    date: '',
-    description: '',
-    walletId: ''
+  const [formData, setFormData] = useState(() => {
+    if (transaction) {
+      const type = transaction.type || 'expense';
+      const category = transaction.category ? transaction.category.trim() : '';
+      const txWalletId = transaction.wallet?._id || transaction.wallet || '';
+      return {
+        type: type,
+        category: category,
+        customCategory: '',
+        amount: transaction.amount || '',
+        date: transaction.date ? transaction.date.substring(0, 10) : new Date().toISOString().split('T')[0],
+        description: transaction.description || '',
+        walletId: txWalletId || (activeWalletId !== 'all' ? activeWalletId : activeWallets[0]?._id || '')
+      };
+    }
+    return {
+      type: 'expense',
+      category: '',
+      customCategory: '',
+      amount: '',
+      date: new Date().toISOString().split('T')[0],
+      description: '',
+      walletId: activeWalletId !== 'all' ? activeWalletId : (activeWallets[0]?._id || '')
+    };
   });
   const [errors, setErrors] = useState({});
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -69,31 +85,43 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
     return list;
   }, [categoriesData, formData.type, transaction]);
 
+  const prevTxIdRef = React.useRef(transaction?._id);
+
+  // Synchronize only if the selected transaction ID changes
   useEffect(() => {
-    if (transaction) {
+    if (transaction && transaction._id !== prevTxIdRef.current) {
+      prevTxIdRef.current = transaction._id;
       const type = transaction.type || 'expense';
       const category = transaction.category ? transaction.category.trim() : '';
       const stdList = standardCategories[type] || [];
       const isKnown = stdList.includes(category) || customCategories.includes(category);
       const txWalletId = transaction.wallet?._id || transaction.wallet || '';
-      
+
       setFormData({
         type: type,
         category: category,
         customCategory: (!isKnown && category !== 'Other') ? category : '',
         amount: transaction.amount || '',
-        date: transaction.date ? transaction.date.substring(0, 10) : '',
+        date: transaction.date ? transaction.date.substring(0, 10) : new Date().toISOString().split('T')[0],
         description: transaction.description || '',
         walletId: txWalletId || (activeWalletId !== 'all' ? activeWalletId : activeWallets[0]?._id || '')
       });
-    } else {
-      const defaultWallet = activeWalletId !== 'all' ? activeWalletId : (activeWallets[0]?._id || '');
-      setFormData(prev => ({
-        ...prev,
-        walletId: prev.walletId || defaultWallet
-      }));
     }
-  }, [transaction, activeWalletId, activeWallets, customCategories]);
+  }, [transaction?._id]);
+
+  // Populate default wallet if activeWallets resolves asynchronously after mount
+  useEffect(() => {
+    if (!transaction && activeWallets.length > 0) {
+      const defaultWalletId =
+        activeWalletId !== 'all' && activeWallets.some((w) => w._id === activeWalletId)
+          ? activeWalletId
+          : activeWallets[0]._id;
+      setFormData((prev) => {
+        if (prev.walletId) return prev;
+        return { ...prev, walletId: defaultWalletId };
+      });
+    }
+  }, [transaction, activeWallets, activeWalletId]);
 
   const validateForm = () => {
     const newErrors = {};
@@ -386,7 +414,9 @@ const TransactionForm = ({ onSubmit, transaction, isLoading = false, onClose }) 
               onClick={(e) => {
                 try {
                   e.target.showPicker?.();
-                } catch (err) {}
+                } catch {
+                  // Ignore unsupported showPicker environments
+                }
               }}
               className={`w-full pl-9 pr-4 py-2.5 rounded-xl border text-sm transition-all duration-150 bg-slate-50 dark:bg-[#0b0e17] text-slate-900 dark:text-white dark:[color-scheme:dark] cursor-pointer ${
                 errors.date && isSubmitted

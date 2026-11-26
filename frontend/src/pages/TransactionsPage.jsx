@@ -28,7 +28,6 @@ import {
   FileText,
   File,
   CheckCircle2,
-  SortAsc,
   ArrowLeftRight,
   Trash2,
 } from "lucide-react";
@@ -37,6 +36,29 @@ import { useTimeFilter } from "../context/TimeFilterContext";
 import { formatCurrency as formatCurrencyUtil } from "../utils/currency";
 import Button from "../components/common/Button";
 import Card from "../components/common/Card";
+
+const MotionDiv = motion.div;
+
+const STANDARD_EXPENSE_CATEGORIES = [
+  "Food & Dining",
+  "Transportation",
+  "Shopping",
+  "Entertainment",
+  "Bills & Utilities",
+  "Healthcare",
+  "Education",
+  "Travel",
+];
+
+const STANDARD_INCOME_CATEGORIES = [
+  "Salary",
+  "Freelance",
+  "Business",
+  "Investments",
+  "Rental",
+  "Gifts",
+  "Bonus",
+];
 
 const TransactionsPage = () => {
   const { currency } = useCurrency();
@@ -80,7 +102,7 @@ const TransactionsPage = () => {
   } = useWallet();
 
   // Transfers query
-  const { data: transfersData, mutate: mutateTransfers, isLoading: isTransfersLoading } = useApi(
+  const { data: transfersData, mutate: mutateTransfers } = useApi(
     token ? "transfers" : null
   );
   const transfers = Array.isArray(transfersData?.transfers || transfersData)
@@ -101,53 +123,8 @@ const TransactionsPage = () => {
     }
   }, [showAddForm, showExportModal]);
 
-  // Standard categories reference
-  const standardExpenseCategories = [
-    "Food & Dining",
-    "Transportation",
-    "Shopping",
-    "Entertainment",
-    "Bills & Utilities",
-    "Healthcare",
-    "Education",
-    "Travel",
-  ];
-  const standardIncomeCategories = [
-    "Salary",
-    "Freelance",
-    "Business",
-    "Investments",
-    "Rental",
-    "Gifts",
-    "Bonus",
-  ];
-
   // Dynamic categories from backend history
   const { data: categoriesData } = useApi(token ? "transactions/categories" : null);
-
-
-
-
-  // Animation variants
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        duration: 0.6,
-        staggerChildren: 0.1,
-      },
-    },
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { duration: 0.4 },
-    },
-  };
 
   // Build query string based on filters
   const buildQueryString = () => {
@@ -187,7 +164,10 @@ const TransactionsPage = () => {
   );
 
   const isRefreshing = isValidating;
-  const transactions = rawData?.transactions || rawData || [];
+  const transactions = useMemo(() => {
+    const list = rawData?.transactions || rawData;
+    return Array.isArray(list) ? list : [];
+  }, [rawData]);
 
   // Compute available categories matching current type filter
   const availableCategories = useMemo(() => {
@@ -195,14 +175,14 @@ const TransactionsPage = () => {
     let custom = [];
 
     if (filters.type === "expense") {
-      standard = standardExpenseCategories;
+      standard = STANDARD_EXPENSE_CATEGORIES;
       custom = categoriesData?.customExpense || [];
     } else if (filters.type === "income") {
-      standard = standardIncomeCategories;
+      standard = STANDARD_INCOME_CATEGORIES;
       custom = categoriesData?.customIncome || [];
     } else {
       standard = Array.from(
-        new Set([...standardExpenseCategories, ...standardIncomeCategories])
+        new Set([...STANDARD_EXPENSE_CATEGORIES, ...STANDARD_INCOME_CATEGORIES])
       ).sort();
       custom = Array.from(
         new Set([
@@ -774,72 +754,57 @@ const TransactionsPage = () => {
     return `${q} ${fy}`;
   }, []);
 
+  const activeFilterCount = useMemo(
+    () =>
+      [
+        filters.type,
+        filters.category,
+        filters.dateFrom,
+        filters.dateTo,
+        filters.minAmount,
+        filters.maxAmount,
+        filters.walletId,
+      ].filter(Boolean).length,
+    [filters]
+  );
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#080b11] pt-20 px-4 pb-12 transition-colors duration-200">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#080b11] pt-16 md:pt-6 px-3.5 sm:px-4 pb-12 transition-colors duration-200">
       <div className="max-w-7xl mx-auto">
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="space-y-6"
-        >
-          {/* Header Card (Matching Premium Obsidian Reference) */}
-          <motion.div
-            variants={itemVariants}
-            className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-5 sm:p-6 shadow-xs relative z-20"
-          >
-            {/* Top Row: Date capsule + Live pill + Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <div className="flex items-center space-x-2 flex-wrap gap-y-1.5">
-                <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-[#151c2a] border border-slate-200 dark:border-white/10 text-xs text-slate-700 dark:text-zinc-300 font-medium">
-                  <Calendar className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" />
-                  <span>
-                    {currentDateFormatted} • {fiscalQuarter}
+        <div className="space-y-4 sm:space-y-6">
+          {/* Header Card */}
+          <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-3.5 sm:p-5 shadow-xs relative z-20">
+            {/* Top Row: Title + Concise Subtitle + Actions */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3">
+              <div className="min-w-0">
+                <div className="flex items-baseline gap-2.5 flex-wrap">
+                  <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                    {viewMode === "transactions" ? "Transactions" : "Wallet Transfers"}
+                  </h1>
+                  <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono font-medium text-slate-500 dark:text-zinc-400">
+                    <Calendar className="w-3 h-3 text-blue-500 shrink-0" />
+                    <span>
+                      {currentDateFormatted} • {fiscalQuarter}
+                    </span>
                   </span>
-                </span>
-
-                <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Live</span>
-                </span>
-
-                {/* View Mode Segmented Switch */}
-                <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-[#0c101a] border border-slate-200/70 dark:border-white/5 ml-1">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("transactions")}
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all duration-150 ${
-                      viewMode === "transactions"
-                        ? "bg-white dark:bg-[#1a2233] text-slate-900 dark:text-white shadow-xs border border-slate-200/60 dark:border-white/10"
-                        : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    Transactions ({transactions.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("transfers")}
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all duration-150 ${
-                      viewMode === "transfers"
-                        ? "bg-white dark:bg-[#1a2233] text-slate-900 dark:text-white shadow-xs border border-slate-200/60 dark:border-white/10"
-                        : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    Transfers ({transfers.length})
-                  </button>
                 </div>
+                <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 truncate">
+                  {viewMode === "transactions"
+                    ? `${activeWallet ? activeWallet.name : "All wallets"} • Search, sort, or export`
+                    : "Internal movements between your personal wallets"}
+                </p>
               </div>
 
-              <div className="flex items-center space-x-2 flex-wrap gap-y-1.5">
-                {/* Wallet Selector */}
-                <WalletSelector />
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {/* Wallet Selector (hidden on < md; MobileTopBar already renders it) */}
+                <WalletSelector className="hidden md:block" />
 
                 {/* Refresh Button */}
                 <button
                   type="button"
                   onClick={refreshData}
                   disabled={isRefreshing}
-                  className="p-2 rounded-xl text-slate-600 dark:text-zinc-300 bg-slate-100 dark:bg-[#151c2a] hover:bg-slate-200 dark:hover:bg-[#1c2538] border border-slate-200/80 dark:border-white/5 transition-colors"
+                  className="h-9 w-9 min-h-[36px] min-w-[36px] rounded-xl text-slate-600 dark:text-zinc-300 bg-slate-100 dark:bg-[#151c2a] hover:bg-slate-200 dark:hover:bg-[#1c2538] border border-slate-200/80 dark:border-white/5 transition-colors cursor-pointer flex items-center justify-center shrink-0"
                   aria-label="Refresh transactions"
                   title="Refresh data"
                 >
@@ -852,20 +817,20 @@ const TransactionsPage = () => {
                 <button
                   type="button"
                   onClick={() => setIsTransferModalOpen(true)}
-                  className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-[#151c2a] text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-[#1c2538] border border-slate-200/80 dark:border-white/5 transition-colors"
+                  className="h-9 min-h-[36px] flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-[#151c2a] text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-[#1c2538] border border-slate-200/80 dark:border-white/5 transition-colors cursor-pointer shrink-0"
                 >
-                  <ArrowLeftRight className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Transfer</span>
+                  <ArrowLeftRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span>Transfer</span>
                 </button>
 
                 {/* Export Button */}
                 <button
                   type="button"
                   onClick={handleExportClick}
-                  className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-colors"
+                  className="h-9 min-h-[36px] flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-colors cursor-pointer shrink-0"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Export</span>
+                  <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span>Export</span>
                 </button>
 
                 {/* Add Transaction Button */}
@@ -875,254 +840,271 @@ const TransactionsPage = () => {
                     setEditingTransaction(null);
                     setShowAddForm(true);
                   }}
-                  className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-sm shadow-blue-600/20 transition-all duration-150"
+                  className="h-9 min-h-[36px] flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-xs transition-colors duration-150 cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Transaction</span>
+                  <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span className="sm:hidden whitespace-nowrap">Add</span>
+                  <span className="hidden sm:inline whitespace-nowrap">Add Transaction</span>
                 </button>
               </div>
             </div>
 
-            {/* Middle: Title & Subtitle */}
-            <div className="mb-4">
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                {viewMode === "transactions" ? "Transactions" : "Wallet Transfers"}
-              </h1>
-              <p className="text-[11px] sm:text-xs lg:text-sm text-slate-500 dark:text-zinc-400 mt-0.5">
-                {viewMode === "transactions"
-                  ? `Filtering transactions for ${activeWallet ? activeWallet.name : "all wallets"}. Search, sort, or export.`
-                  : "Internal balance movements between your personal wallets."}
-              </p>
-            </div>
-
-            {/* Filter and Search Bar Strip */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-3 border-t border-slate-100 dark:border-white/[0.05]">
-              {/* Search */}
-              <div className="relative flex-1 min-w-[200px]">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-zinc-500" aria-hidden="true" />
-                <input
-                  type="text"
-                  placeholder="Search descriptions, notes..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  aria-label="Search transactions"
-                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 transition-all"
-                />
-              </div>
-
-              {/* Sort Dropdown */}
-              <div className="relative min-w-[150px]">
-                <select
-                  id="sort-select"
-                  value={`${sortBy}-${sortOrder}`}
-                  onChange={(e) => {
-                    const [field, order] = e.target.value.split("-");
-                    setSortBy(field);
-                    setSortOrder(order);
-                  }}
-                  aria-label="Sort transactions"
-                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                >
-                  <option value="date-desc">Date (Newest)</option>
-                  <option value="date-asc">Date (Oldest)</option>
-                  <option value="amount-desc">Amount (High-Low)</option>
-                  <option value="amount-asc">Amount (Low-High)</option>
-                  <option value="category-asc">Category (A-Z)</option>
-                  <option value="category-desc">Category (Z-A)</option>
-                </select>
-              </div>
-
-              {/* Time Filter Select */}
-              <div className="relative min-w-[130px]">
-                <select
-                  id="time-filter-transactions"
-                  value={timeFilter}
-                  onChange={(e) => setTimeFilter(e.target.value)}
-                  aria-label="Filter transactions by time period"
-                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                >
-                  <option value="today">Today</option>
-                  <option value="7D">7 Days</option>
-                  <option value="30D">30 Days</option>
-                  <option value="thisMonth">This Month</option>
-                  <option value="thisYear">This Year</option>
-                  <option value="all">All Time</option>
-                </select>
-              </div>
-
-              {/* Filter Drawer Toggle */}
-              <button
-                type="button"
-                onClick={() => setShowFilters(!showFilters)}
-                className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
-                  showFilters
-                    ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-cyan-400 border-blue-500/40"
-                    : "bg-slate-50 dark:bg-[#0c101a] text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-white/10 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                <Filter className="w-3.5 h-3.5" />
-                <span>Filters</span>
-              </button>
-            </div>
-          </motion.div>
-
-          {/* Advanced Filters */}
-          <AnimatePresence>
-            {showFilters && (
-              <Card
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="p-4 sm:p-6 overflow-hidden"
-              >
-                <div className="flex items-center justify-between mb-4 sm:mb-6">
-                  <h2 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white">
-                    Advanced Filters
-                  </h2>
-                  <div className="flex items-center space-x-2">
-                    <button
-                      onClick={clearFilters}
-                      className="text-xs sm:text-sm text-gray-600 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300"
-                    >
-                      Clear All
-                    </button>
-                    <button
-                      onClick={() => setShowFilters(false)}
-                      className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
+            {/* View Mode Segmented Switch + Compact Search/Filters & Sort/Period Strip */}
+            <div className="flex flex-col gap-2 pt-3 border-t border-slate-100 dark:border-white/[0.05]">
+              <div className="flex flex-col md:flex-row md:items-center gap-2">
+                {/* View Mode Segmented Switch */}
+                <div className="w-full md:w-auto flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-[#0c101a] border border-slate-200/70 dark:border-white/5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("transactions")}
+                    className={`flex-1 md:flex-initial h-8 min-h-[32px] px-3 rounded-lg text-xs font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                      viewMode === "transactions"
+                        ? "bg-white dark:bg-[#1a2233] text-slate-900 dark:text-white shadow-xs border border-slate-200/60 dark:border-white/10"
+                        : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    Transactions ({transactions.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("transfers")}
+                    className={`flex-1 md:flex-initial h-8 min-h-[32px] px-3 rounded-lg text-xs font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                      viewMode === "transfers"
+                        ? "bg-white dark:bg-[#1a2233] text-slate-900 dark:text-white shadow-xs border border-slate-200/60 dark:border-white/10"
+                        : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    Transfers ({transfers.length})
+                  </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div>
-                    <label className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Transaction Type
-                    </label>
-                    <select
-                      value={filters.type}
-                      onChange={(e) => updateFilter("type", e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 text-sm"
-                    >
-                      <option value="">All Types</option>
-                      <option value="income">Income</option>
-                      <option value="expense">Expense</option>
-                    </select>
+                {/* Search + Filters on ONE horizontal row */}
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className="relative flex-1 min-w-0">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 dark:text-zinc-500 pointer-events-none" aria-hidden="true" />
+                    <input
+                      type="text"
+                      placeholder="Search descriptions, notes..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      aria-label="Search transactions"
+                      className="w-full h-9 min-h-[36px] pl-8 pr-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 transition-colors"
+                    />
                   </div>
 
-                  <div>
-                    <label className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Category
-                    </label>
-                    <select
-                      value={filters.category}
-                      onChange={(e) => updateFilter("category", e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 text-sm"
-                    >
-                      <option value="">All Categories</option>
-                      <optgroup label="Standard Categories">
-                        {availableCategories.standard.map((cat) => (
+                  {/* Filter Drawer Toggle */}
+                  <button
+                    type="button"
+                    onClick={() => setShowFilters((prev) => !prev)}
+                    aria-expanded={showFilters}
+                    className={`h-9 min-h-[36px] flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-semibold border transition-colors cursor-pointer shrink-0 ${
+                      showFilters || activeFilterCount > 0
+                        ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-cyan-400 border-blue-500/40"
+                        : "bg-slate-50 dark:bg-[#0c101a] text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-white/10 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    <Filter className="w-3.5 h-3.5 shrink-0" />
+                    <span>Filters</span>
+                    {activeFilterCount > 0 && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-blue-600 text-white leading-none">
+                        {activeFilterCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                {/* Compact 2-col Sort + Period row */}
+                <div className="grid grid-cols-2 md:flex md:items-center gap-2 shrink-0">
+                  {/* Sort Dropdown */}
+                  <select
+                    id="sort-select"
+                    value={`${sortBy}-${sortOrder}`}
+                    onChange={(e) => {
+                      const [field, order] = e.target.value.split("-");
+                      setSortBy(field);
+                      setSortOrder(order);
+                    }}
+                    aria-label="Sort transactions"
+                    className="w-full md:w-[140px] h-9 min-h-[36px] px-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                  >
+                    <option value="date-desc">Date (Newest)</option>
+                    <option value="date-asc">Date (Oldest)</option>
+                    <option value="amount-desc">Amount (High-Low)</option>
+                    <option value="amount-asc">Amount (Low-High)</option>
+                    <option value="category-asc">Category (A-Z)</option>
+                    <option value="category-desc">Category (Z-A)</option>
+                  </select>
+
+                  {/* Time Filter Select */}
+                  <select
+                    id="time-filter-transactions"
+                    value={timeFilter}
+                    onChange={(e) => setTimeFilter(e.target.value)}
+                    aria-label="Filter transactions by time period"
+                    className="w-full md:w-[120px] h-9 min-h-[36px] px-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                  >
+                    <option value="today">Today</option>
+                    <option value="7D">7 Days</option>
+                    <option value="30D">30 Days</option>
+                    <option value="thisMonth">This Month</option>
+                    <option value="thisYear">This Year</option>
+                    <option value="all">All Time</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Advanced Filters (instant toggle, zero height animation reflow) */}
+          {showFilters && (
+            <div className="bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl p-3.5 sm:p-5 shadow-xs">
+              <div className="flex items-center justify-between mb-3.5">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                  Advanced Filters
+                </h2>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="min-h-[32px] px-2.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                  >
+                    Clear All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowFilters(false)}
+                    className="w-8 h-8 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 flex items-center justify-center transition-colors cursor-pointer"
+                    aria-label="Close filters"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">
+                    Transaction Type
+                  </label>
+                  <select
+                    value={filters.type}
+                    onChange={(e) => updateFilter("type", e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-xs sm:text-sm"
+                  >
+                    <option value="">All Types</option>
+                    <option value="income">Income</option>
+                    <option value="expense">Expense</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">
+                    Category
+                  </label>
+                  <select
+                    value={filters.category}
+                    onChange={(e) => updateFilter("category", e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-xs sm:text-sm"
+                  >
+                    <option value="">All Categories</option>
+                    <optgroup label="Standard Categories">
+                      {availableCategories.standard.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </optgroup>
+                    {availableCategories.custom.length > 0 && (
+                      <optgroup label="Custom Categories">
+                        {availableCategories.custom.map((cat) => (
                           <option key={cat} value={cat}>
                             {cat}
                           </option>
                         ))}
                       </optgroup>
-                      {availableCategories.custom.length > 0 && (
-                        <optgroup label="Custom Categories">
-                          {availableCategories.custom.map((cat) => (
-                            <option key={cat} value={cat}>
-                              {cat}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Wallet
-                    </label>
-                    <select
-                      value={filters.walletId}
-                      onChange={(e) => updateFilter("walletId", e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 text-sm"
-                    >
-                      <option value="">All Wallets</option>
-                      {activeWallets.map((w) => (
-                        <option key={w._id} value={w._id}>
-                          {w.name} ({w.currency})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Date From
-                    </label>
-                    <input
-                      type="date"
-                      value={filters.dateFrom}
-                      onChange={(e) => updateFilter("dateFrom", e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:[color-scheme:dark] cursor-pointer focus:ring-2 focus:ring-blue-500 text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Date To
-                    </label>
-                    <input
-                      type="date"
-                      value={filters.dateTo}
-                      onChange={(e) => updateFilter("dateTo", e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:[color-scheme:dark] cursor-pointer focus:ring-2 focus:ring-blue-500 text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Min Amount
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={filters.minAmount}
-                      onChange={(e) =>
-                        updateFilter("minAmount", e.target.value)
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Max Amount
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={filters.maxAmount}
-                      onChange={(e) =>
-                        updateFilter("maxAmount", e.target.value)
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 text-sm"
-                    />
-                  </div>
+                    )}
+                  </select>
                 </div>
-              </Card>
-            )}
-          </AnimatePresence>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">
+                    Wallet
+                  </label>
+                  <select
+                    value={filters.walletId}
+                    onChange={(e) => updateFilter("walletId", e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-xs sm:text-sm"
+                  >
+                    <option value="">All Wallets</option>
+                    {activeWallets.map((w) => (
+                      <option key={w._id} value={w._id}>
+                        {w.name} ({w.currency})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">
+                    Date From
+                  </label>
+                  <input
+                    type="date"
+                    value={filters.dateFrom}
+                    onChange={(e) => updateFilter("dateFrom", e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white dark:[color-scheme:dark] cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none text-xs sm:text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">
+                    Date To
+                  </label>
+                  <input
+                    type="date"
+                    value={filters.dateTo}
+                    onChange={(e) => updateFilter("dateTo", e.target.value)}
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white dark:[color-scheme:dark] cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none text-xs sm:text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">
+                    Min Amount
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={filters.minAmount}
+                    onChange={(e) =>
+                      updateFilter("minAmount", e.target.value)
+                    }
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-xs sm:text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">
+                    Max Amount
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={filters.maxAmount}
+                    onChange={(e) =>
+                      updateFilter("maxAmount", e.target.value)
+                    }
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0c101a] text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-xs sm:text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Statistics Cards (4-Card Metric Grid) */}
-          <motion.div
-            variants={itemVariants}
-            className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5"
-          >
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
             <StatsCard
               title="Total Income"
               value={stats.totalIncome}
@@ -1160,10 +1142,10 @@ const TransactionsPage = () => {
               badgeText={`${stats.transactionCount} txns`}
               isCount={true}
             />
-          </motion.div>
+          </div>
 
           {/* Main List Section */}
-          <motion.div variants={itemVariants}>
+          <div>
             {viewMode === "transactions" ? (
               <TransactionList
                 transactions={transactions}
@@ -1172,13 +1154,13 @@ const TransactionsPage = () => {
                 isLoading={isLoading}
               />
             ) : (
-              <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
-                <div className="p-4 sm:p-6 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+              <div className="bg-white dark:bg-[#10141e] rounded-2xl shadow-xs border border-slate-200/80 dark:border-white/[0.07] overflow-hidden">
+                <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white">
+                    <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                       Wallet Transfers ({transfers.length})
                     </h3>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">
                       Internal money movements between your personal wallets
                     </p>
                   </div>
@@ -1186,52 +1168,53 @@ const TransactionsPage = () => {
                     variant="primary"
                     onClick={() => setIsTransferModalOpen(true)}
                     icon={ArrowLeftRight}
-                    className="text-xs"
+                    className="text-xs w-full sm:w-auto"
                   >
                     New Transfer
                   </Button>
                 </div>
 
                 {transfers.length === 0 ? (
-                  <div className="p-12 text-center text-gray-400">
+                  <div className="p-12 text-center text-slate-400 dark:text-zinc-500">
                     <ArrowLeftRight className="w-12 h-12 mx-auto mb-2 opacity-30" />
-                    <p>No transfers recorded yet. Click "New Transfer" to move funds between wallets.</p>
+                    <p className="text-xs sm:text-sm">No transfers recorded yet. Click "New Transfer" to move funds between wallets.</p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-gray-100 dark:divide-gray-800">
+                  <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                     {transfers.map((t) => (
                       <div
                         key={t._id}
-                        className="p-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800/40 transition-colors"
+                        className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-white/[0.02] transition-colors"
                       >
-                        <div className="flex items-center space-x-3.5">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                           <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-cyan-400 flex items-center justify-center flex-shrink-0">
                             <ArrowLeftRight className="w-4 h-4" />
                           </div>
-                          <div>
-                            <div className="flex items-center space-x-2 text-sm font-semibold text-gray-900 dark:text-white">
-                              <span>{t.fromWallet?.name || "Source"}</span>
-                              <span className="text-gray-400">→</span>
-                              <span className="text-blue-600 dark:text-cyan-400">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white truncate">
+                              <span className="truncate">{t.fromWallet?.name || "Source"}</span>
+                              <span className="text-slate-400 shrink-0">→</span>
+                              <span className="text-blue-600 dark:text-cyan-400 truncate">
                                 {t.toWallet?.name || "Destination"}
                               </span>
                             </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400 flex items-center space-x-2 mt-0.5">
+                            <div className="text-xs text-slate-500 dark:text-zinc-400 flex items-center gap-2 mt-0.5 truncate">
                               <span>{new Date(t.date).toLocaleDateString()}</span>
-                              {t.description && <span>• {t.description}</span>}
+                              {t.description && <span className="truncate">• {t.description}</span>}
                             </div>
                           </div>
                         </div>
 
-                        <div className="flex items-center space-x-3">
-                          <span className="text-base font-bold text-gray-900 dark:text-white">
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-slate-900 dark:text-white">
                             {formatCurrency(t.amount)}
                           </span>
                           <button
                             type="button"
                             onClick={() => handleDeleteTransfer(t._id)}
-                            className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors"
+                            className="w-9 h-9 min-h-[36px] min-w-[36px] p-2 text-rose-500/80 dark:text-rose-400/80 hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors flex items-center justify-center cursor-pointer"
                             title="Revert / Delete transfer"
+                            aria-label="Revert or delete transfer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1242,15 +1225,15 @@ const TransactionsPage = () => {
                 )}
               </div>
             )}
-          </motion.div>
-        </motion.div>
+          </div>
+        </div>
 
         {/* Export Modal - Keep the same as your original */}
         <AnimatePresence>
           {showExportModal && (
             <div className="fixed inset-0 z-50 overflow-y-auto">
               {/* Backdrop */}
-              <motion.div
+              <MotionDiv
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -1260,7 +1243,7 @@ const TransactionsPage = () => {
               />
               {/* Centering Wrapper */}
               <div className="min-h-full flex items-center justify-center p-4 sm:p-6 relative pointer-events-none">
-                <motion.div
+                <MotionDiv
                   initial={{ opacity: 0, scale: 0.97, y: 6 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -1552,7 +1535,7 @@ const TransactionsPage = () => {
                     </span>
                   </Button>
                 </div>
-              </motion.div>
+              </MotionDiv>
             </div>
           </div>
         )}
@@ -1563,7 +1546,7 @@ const TransactionsPage = () => {
           {showAddForm && (
             <div className="fixed inset-0 z-50 overflow-y-auto">
               {/* Backdrop */}
-              <motion.div
+              <MotionDiv
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -1576,7 +1559,7 @@ const TransactionsPage = () => {
               />
               {/* Centering Wrapper */}
               <div className="min-h-full flex items-center justify-center p-4 sm:p-6 relative pointer-events-none">
-                <motion.div
+                <MotionDiv
                   initial={{ opacity: 0, scale: 0.96, y: 8 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96, y: 8 }}
@@ -1593,7 +1576,7 @@ const TransactionsPage = () => {
                       setEditingTransaction(null);
                     }}
                   />
-                </motion.div>
+                </MotionDiv>
               </div>
             </div>
           )}
@@ -1625,13 +1608,14 @@ const TransactionsPage = () => {
 const StatsCard = ({
   title,
   value,
-  icon: Icon,
+  icon,
   color = "blue",
   change,
   badgeText,
   isCount = false,
 }) => {
   const { currency } = useCurrency();
+  const IconComponent = icon;
 
   const formatValue = (val) => {
     if (isCount) return val.toLocaleString();
@@ -1641,15 +1625,15 @@ const StatsCard = ({
   return (
     <Card
       whileHover={{ y: -2 }}
-      className="p-3.5 sm:p-5 transition-all duration-200 bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] rounded-2xl flex flex-col justify-between"
+      className="p-3.5 sm:p-5 transition-all duration-200 bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.07] shadow-xs rounded-2xl flex flex-col justify-between"
     >
       {/* Top: Title on left, Dark Squircle Icon on right */}
       <div className="flex items-center justify-between mb-1.5 sm:mb-2">
         <span className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider truncate">
           {title}
         </span>
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200/70 dark:border-white/5 flex items-center justify-center text-slate-700 dark:text-zinc-300 flex-shrink-0 shadow-2xs">
-          <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-[#161c2b] border border-slate-200/70 dark:border-white/5 flex items-center justify-center text-slate-700 dark:text-zinc-300 flex-shrink-0">
+          <IconComponent className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         </div>
       </div>
 

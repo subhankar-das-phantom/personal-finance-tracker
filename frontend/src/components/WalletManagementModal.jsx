@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   Wallet,
@@ -10,8 +9,6 @@ import {
   RotateCcw,
   Trash2,
   AlertCircle,
-  HelpCircle,
-  Sparkles,
 } from 'lucide-react';
 import { useWallet } from '../context/WalletContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -19,7 +16,6 @@ import { formatCurrency } from '../utils/currency';
 
 const WalletManagementModal = ({ isOpen, onClose }) => {
   const {
-    wallets,
     activeWallets,
     archivedWallets,
     createWallet,
@@ -27,12 +23,10 @@ const WalletManagementModal = ({ isOpen, onClose }) => {
     archiveWallet,
     unarchiveWallet,
     deleteWallet,
-    isLoading,
   } = useWallet();
 
   const { currency } = useCurrency();
 
-  // Local state
   const [activeTab, setActiveTab] = useState('active'); // 'active' | 'archived'
   const [isCreating, setIsCreating] = useState(false);
   const [newWalletName, setNewWalletName] = useState('');
@@ -45,24 +39,35 @@ const WalletManagementModal = ({ isOpen, onClose }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
-      const orig = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = orig;
-      };
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+    const orig = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !editingWalletId) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = orig;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, onClose, editingWalletId]);
+
+  const totalActiveBalance = useMemo(
+    () => activeWallets.reduce((sum, w) => sum + (Number(w.balance) || 0), 0),
+    [activeWallets]
+  );
+
+  if (!isOpen) return null;
 
   const handleCreateWallet = async (e) => {
     e.preventDefault();
     if (!newWalletName.trim()) {
-      setError('Wallet name cannot be empty');
+      setError('Wallet name is required.');
       return;
     }
     const balanceNum = parseFloat(newOpeningBalance) || 0;
     if (balanceNum < 0) {
-      setError('Opening balance cannot be negative');
+      setError('Opening balance cannot be negative.');
       return;
     }
 
@@ -87,12 +92,14 @@ const WalletManagementModal = ({ isOpen, onClose }) => {
   const handleStartRename = (wallet) => {
     setEditingWalletId(wallet._id);
     setEditingName(wallet.name);
+    setConfirmArchiveId(null);
+    setConfirmDeleteId(null);
     setError('');
   };
 
   const handleSaveRename = async (walletId) => {
     if (!editingName.trim()) {
-      setError('Wallet name cannot be empty');
+      setError('Wallet name is required.');
       return;
     }
 
@@ -150,185 +157,175 @@ const WalletManagementModal = ({ isOpen, onClose }) => {
   const currentList = activeTab === 'active' ? activeWallets : archivedWallets;
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18, ease: "easeOut" }}
-            className="fixed inset-0 bg-black/70"
-            onClick={onClose}
-          />
-          {/* Centering Wrapper */}
-          <div className="min-h-full flex items-center justify-center p-4 sm:p-6 relative pointer-events-none">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.97, y: 6 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.97, y: 6 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-              className="relative w-full max-w-2xl bg-white dark:bg-[#10141e] rounded-3xl shadow-2xl border border-slate-200/80 dark:border-white/10 overflow-hidden pointer-events-auto"
-              onClick={(e) => e.stopPropagation()}
-            >
-        {/* Modal Header */}
-        <div className="px-6 py-5 border-b border-slate-200 dark:border-white/[0.06] flex items-center justify-between bg-slate-50/80 dark:bg-[#161c2b]">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-600/30">
-              <Wallet className="w-5 h-5" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+      <div
+        className="fixed inset-0 bg-black/70"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="manage-wallets-title"
+        className="relative w-full max-w-lg bg-white dark:bg-[#10141e] border border-slate-200/80 dark:border-white/[0.08] rounded-2xl shadow-xl z-10 max-h-[86vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+              <Wallet className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">Manage Wallets</h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400">
-                Organize personal funds, purse balances & independent money pools
+            <div className="min-w-0">
+              <h3
+                id="manage-wallets-title"
+                className="text-base font-bold text-slate-900 dark:text-white tracking-tight truncate"
+              >
+                Wallets
+              </h3>
+              <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-zinc-400 truncate">
+                {activeWallets.length} active · {formatCurrency(totalActiveBalance, currency)}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
 
-        {/* Error notification */}
-        {error && (
-          <div className="mx-6 mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-sm flex items-start space-x-2">
-            <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Modal Navigation Tabs & Action */}
-        <div className="px-6 pt-4 flex items-center justify-between border-b border-gray-100 dark:border-gray-800">
-          <div className="flex space-x-2">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {activeTab === 'active' && !isCreating && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsCreating(true);
+                  setConfirmArchiveId(null);
+                  setError('');
+                }}
+                className="h-8 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Wallet</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setActiveTab('active')}
-              className={`pb-3 px-3 text-sm font-semibold border-b-2 transition-colors ${
+              onClick={onClose}
+              className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 transition-colors flex items-center justify-center cursor-pointer"
+              aria-label="Close modal"
+            >
+              <X className="w-4 h-4 pointer-events-none" />
+            </button>
+          </div>
+        </div>
+
+        {/* Segmented Tab Strip */}
+        <div className="px-4 sm:px-5 py-2.5 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/50 dark:bg-[#0c101a] shrink-0">
+          <div className="grid grid-cols-2 p-0.5 rounded-xl bg-slate-100 dark:bg-[#151b29] border border-slate-200/70 dark:border-white/[0.06] text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('active');
+                setConfirmDeleteId(null);
+              }}
+              className={`h-8 rounded-lg font-semibold transition-colors cursor-pointer ${
                 activeTab === 'active'
-                  ? 'border-blue-600 text-blue-600 dark:text-cyan-400 dark:border-cyan-400'
-                  : 'border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400'
+                  ? 'bg-white dark:bg-[#1e2638] text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-white'
               }`}
             >
               Active ({activeWallets.length})
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('archived')}
-              className={`pb-3 px-3 text-sm font-semibold border-b-2 transition-colors ${
+              onClick={() => {
+                setActiveTab('archived');
+                setConfirmArchiveId(null);
+                setIsCreating(false);
+              }}
+              className={`h-8 rounded-lg font-semibold transition-colors cursor-pointer ${
                 activeTab === 'archived'
-                  ? 'border-blue-600 text-blue-600 dark:text-cyan-400 dark:border-cyan-400'
-                  : 'border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400'
+                  ? 'bg-white dark:bg-[#1e2638] text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-white'
               }`}
             >
               Archived ({archivedWallets.length})
             </button>
           </div>
-
-          {activeTab === 'active' && !isCreating && (
-            <button
-              type="button"
-              onClick={() => setIsCreating(true)}
-              className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-sm hover:shadow transition-all"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New Wallet</span>
-            </button>
-          )}
         </div>
 
-        {/* Create Wallet Inline Form */}
-        <AnimatePresence>
-          {isCreating && (
-            <motion.form
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              onSubmit={handleCreateWallet}
-              className="p-6 bg-blue-50/40 dark:bg-gray-800/40 border-b border-blue-100/50 dark:border-gray-700 space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-gray-800 dark:text-gray-200 flex items-center space-x-1.5">
-                  <Sparkles className="w-4 h-4 text-blue-600 dark:text-cyan-400" />
-                  <span>Create Custom Wallet</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsCreating(false)}
-                  className="text-xs text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
-                >
-                  Cancel
-                </button>
+        {/* Error Alert */}
+        {error && (
+          <div className="mx-4 sm:mx-5 mt-3 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2 shrink-0">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* Create Wallet Form */}
+        {isCreating && (
+          <form
+            onSubmit={handleCreateWallet}
+            className="px-4 sm:px-5 py-3.5 bg-slate-50 dark:bg-[#0c101a] border-b border-slate-200/80 dark:border-white/[0.06] space-y-3 shrink-0"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                  Wallet Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={newWalletName}
+                  onChange={(e) => setNewWalletName(e.target.value)}
+                  placeholder="e.g., Cash, HDFC Savings"
+                  className="w-full h-9 px-3 text-xs rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141e] text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
+                  maxLength={100}
+                />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
-                    Wallet Name * (e.g., Boro Purse, ঘর কা پیسہ, Travel Fund)
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newWalletName}
-                    onChange={(e) => setNewWalletName(e.target.value)}
-                    placeholder="Enter user-defined wallet name..."
-                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
-                    maxLength={100}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
-                    Opening Balance ({currency?.code || 'INR'})
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={newOpeningBalance}
-                    onChange={(e) => setNewOpeningBalance(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                  <span className="text-[10px] text-gray-500 dark:text-gray-400">
-                    Existing money balance. Does not count as new income.
-                  </span>
-                </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                  Opening Balance ({currency?.code || 'INR'})
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={newOpeningBalance}
+                  onChange={(e) => setNewOpeningBalance(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full h-9 px-3 text-xs font-mono rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141e] text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
+                />
               </div>
+            </div>
 
-              <div className="flex justify-end space-x-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setIsCreating(false)}
-                  className="px-3.5 py-1.5 text-xs font-medium rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow transition-colors disabled:opacity-50"
-                >
-                  {isSubmitting ? 'Creating...' : 'Create Wallet'}
-                </button>
-              </div>
-            </motion.form>
-          )}
-        </AnimatePresence>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsCreating(false)}
+                className="h-8 px-3 text-xs font-medium rounded-lg text-slate-600 dark:text-zinc-400 hover:bg-slate-200/60 dark:hover:bg-white/5 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="h-8 px-3.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmitting ? 'Creating...' : 'Create Wallet'}
+              </button>
+            </div>
+          </form>
+        )}
 
-        {/* Wallets List Content */}
-        <div className="p-6 max-h-[440px] overflow-y-auto space-y-3">
+        {/* Wallet Ledger List */}
+        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-white/[0.06]">
           {currentList.length === 0 ? (
-            <div className="text-center py-12 text-gray-400 dark:text-gray-500">
-              <Wallet className="w-12 h-12 mx-auto mb-3 opacity-40" />
-              <p className="text-sm font-medium">
+            <div className="text-center py-12 px-5 text-slate-400 dark:text-zinc-500">
+              <Wallet className="w-8 h-8 mx-auto mb-2 opacity-40" />
+              <p className="text-xs sm:text-sm font-medium">
                 {activeTab === 'active'
-                  ? 'No active wallets found. Click "New Wallet" to add one!'
-                  : 'No archived wallets. Archived wallets preserve historical records.'}
+                  ? 'No active wallets yet. Create one to start tracking.'
+                  : 'No archived wallets.'}
               </p>
             </div>
           ) : (
@@ -336,152 +333,142 @@ const WalletManagementModal = ({ isOpen, onClose }) => {
               const isEditing = editingWalletId === wallet._id;
               const isConfirmingArchive = confirmArchiveId === wallet._id;
               const isConfirmingDelete = confirmDeleteId === wallet._id;
+              const txCount = wallet.transactionCount || 0;
+              const trCount = wallet.transferCount || 0;
 
               return (
                 <div
                   key={wallet._id}
-                  className="p-4 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600 transition-all shadow-sm"
+                  className="px-4 sm:px-5 py-3.5 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors"
                 >
-                  <div className="flex items-start justify-between flex-wrap sm:flex-nowrap gap-3 sm:gap-0">
-                    {/* Left: Info or inline edit */}
-                    <div className="flex items-start space-x-3.5 min-w-0 flex-1">
-                      <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-gray-700/80 border border-blue-100 dark:border-gray-600 flex items-center justify-center text-blue-600 dark:text-cyan-400 flex-shrink-0 mt-0.5">
-                        <Wallet className="w-5 h-5" />
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        {isEditing ? (
-                          <div className="flex items-center space-x-2">
-                            <input
-                              type="text"
-                              value={editingName}
-                              onChange={(e) => setEditingName(e.target.value)}
-                              className="px-2.5 py-1 text-sm rounded-lg border border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white outline-none"
-                              autoFocus
-                              maxLength={100}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleSaveRename(wallet._id)}
-                              disabled={isSubmitting}
-                              className="p-1.5 text-green-600 hover:bg-green-50 dark:hover:bg-green-950 rounded-lg"
-                              title="Save name"
-                            >
-                              <Check className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingWalletId(null)}
-                              className="p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg"
-                              title="Cancel"
-                            >
-                              <X className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center space-x-2">
-                            <h4 className="text-base font-bold text-gray-900 dark:text-gray-100 truncate">
-                              {wallet.name}
-                            </h4>
-                            <button
-                              type="button"
-                              onClick={() => handleStartRename(wallet)}
-                              className="p-1 text-gray-400 hover:text-blue-600 dark:hover:text-cyan-400 rounded transition-colors"
-                              title="Rename wallet"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Balance and metrics */}
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-gray-500 dark:text-gray-400">
-                          <div>
-                            Balance:{' '}
-                            <span
-                              className={`font-bold ${
-                                wallet.balance >= 0
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-rose-600 dark:text-rose-400 font-semibold'
-                              }`}
-                            >
-                              {formatCurrency(wallet.balance, currency?.locale || 'en-IN', wallet.currency || 'INR')}
-                            </span>
-                          </div>
-                          {wallet.openingBalance > 0 && (
-                            <div>
-                              Opening:{' '}
-                              <span className="font-medium text-gray-700 dark:text-gray-300">
-                                {formatCurrency(wallet.openingBalance, currency?.locale || 'en-IN', wallet.currency || 'INR')}
-                              </span>
-                            </div>
-                          )}
-                          <div>
-                            Activity:{' '}
-                            <span className="font-medium">
-                              {wallet.transactionCount || 0} txns • {wallet.transferCount || 0} transfers
-                            </span>
-                          </div>
+                  <div className="flex items-center justify-between gap-3">
+                    {/* Left: Name + Meta */}
+                    <div className="min-w-0 flex-1">
+                      {isEditing ? (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={editingName}
+                            onChange={(e) => setEditingName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSaveRename(wallet._id);
+                              if (e.key === 'Escape') setEditingWalletId(null);
+                            }}
+                            className="h-8 px-2.5 text-xs sm:text-sm rounded-lg border border-blue-500 bg-white dark:bg-[#0c101a] text-slate-900 dark:text-white outline-none min-w-0 flex-1 max-w-[200px]"
+                            autoFocus
+                            maxLength={100}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveRename(wallet._id)}
+                            disabled={isSubmitting}
+                            className="w-8 h-8 text-emerald-600 hover:bg-emerald-500/10 rounded-lg flex items-center justify-center cursor-pointer"
+                            title="Save name"
+                            aria-label="Save wallet name"
+                          >
+                            <Check className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingWalletId(null)}
+                            className="w-8 h-8 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 rounded-lg flex items-center justify-center cursor-pointer"
+                            title="Cancel"
+                            aria-label="Cancel rename"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
                         </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {wallet.name}
+                          </h4>
+                          <button
+                            type="button"
+                            onClick={() => handleStartRename(wallet)}
+                            className="p-1 text-slate-400 hover:text-blue-500 rounded transition-colors shrink-0 cursor-pointer"
+                            title="Rename wallet"
+                            aria-label={`Rename ${wallet.name}`}
+                          >
+                            <Edit2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-zinc-400 mt-0.5 truncate">
+                        {txCount} {txCount === 1 ? 'txn' : 'txns'} · {trCount}{' '}
+                        {trCount === 1 ? 'transfer' : 'transfers'}
+                        {wallet.openingBalance > 0 && (
+                          <span className="text-slate-400 dark:text-zinc-500">
+                            {' '}
+                            · Opening {formatCurrency(wallet.openingBalance, currency?.locale || 'en-IN', wallet.currency || 'INR')}
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    {/* Right: Actions */}
-                    <div className="flex items-center space-x-1 flex-shrink-0 sm:ml-3">
+                    {/* Right: Balance + Single Action */}
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span
+                        className={`text-sm font-bold font-mono tabular-nums ${
+                          wallet.balance >= 0
+                            ? 'text-slate-900 dark:text-white'
+                            : 'text-rose-500'
+                        }`}
+                      >
+                        {formatCurrency(wallet.balance, currency?.locale || 'en-IN', wallet.currency || 'INR')}
+                      </span>
+
                       {activeTab === 'active' ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmArchiveId(isConfirmingArchive ? null : wallet._id)}
-                            className="px-2.5 py-1 text-xs font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg border border-amber-200 dark:border-amber-800/60 transition-colors flex items-center space-x-1"
-                            title="Archive wallet"
-                          >
-                            <Archive className="w-3.5 h-3.5" />
-                            <span>Archive</span>
-                          </button>
-                        </>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmArchiveId(isConfirmingArchive ? null : wallet._id)}
+                          className={`h-8 px-2.5 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1 cursor-pointer ${
+                            isConfirmingArchive
+                              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                              : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300 hover:border-amber-500/40 hover:text-amber-600 dark:hover:text-amber-400'
+                          }`}
+                          title="Archive wallet"
+                        >
+                          <Archive className="w-3.5 h-3.5" />
+                          <span>Archive</span>
+                        </button>
                       ) : (
-                        <>
+                        <div className="flex items-center gap-1">
                           <button
                             type="button"
                             onClick={() => handleUnarchive(wallet._id)}
-                            className="px-2.5 py-1 text-xs font-medium text-blue-600 dark:text-cyan-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-lg border border-blue-200 dark:border-blue-800/60 transition-colors flex items-center space-x-1"
+                            className="h-8 px-2.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition-colors flex items-center gap-1 cursor-pointer"
                             title="Restore wallet"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                             <span>Restore</span>
                           </button>
-
-                          {/* Safe delete button (only if 0 txns and 0 transfers) */}
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(isConfirmingDelete ? null : wallet._id)}
-                            className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg transition-colors"
+                            className="w-8 h-8 rounded-lg text-rose-500/80 hover:text-rose-600 hover:bg-rose-500/10 transition-colors flex items-center justify-center cursor-pointer"
                             title="Delete wallet"
+                            aria-label="Delete wallet"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
-                        </>
+                        </div>
                       )}
                     </div>
                   </div>
 
-                  {/* Confirmation banner for Archiving */}
+                  {/* Inline Archive Confirmation */}
                   {isConfirmingArchive && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      className="mt-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between"
-                    >
-                      <div className="pr-2">
-                        <strong>Archive "{wallet.name}"?</strong> Transactions and balance history will be preserved,
-                        but new transactions cannot be recorded against it.
-                      </div>
-                      <div className="flex items-center space-x-2 flex-shrink-0">
+                    <div className="mt-2.5 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 dark:text-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <span>
+                        Archive <strong>{wallet.name}</strong>? Past records remain, new entries disabled.
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0 justify-end">
                         <button
                           type="button"
                           onClick={() => setConfirmArchiveId(null)}
-                          className="px-2 py-1 rounded bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300"
+                          className="h-7 px-2.5 rounded-lg bg-white dark:bg-[#10141e] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 font-medium cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -489,51 +476,42 @@ const WalletManagementModal = ({ isOpen, onClose }) => {
                           type="button"
                           onClick={() => handleArchive(wallet._id)}
                           disabled={isSubmitting}
-                          className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+                          className="h-7 px-2.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold disabled:opacity-50 cursor-pointer"
                         >
                           Confirm
                         </button>
                       </div>
-                    </motion.div>
+                    </div>
                   )}
 
-                  {/* Confirmation banner for Deletion */}
+                  {/* Inline Delete Confirmation */}
                   {isConfirmingDelete && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      className="mt-3 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-800 dark:text-red-300 flex items-center justify-between"
-                    >
-                      <div className="pr-2">
-                        {wallet.transactionCount > 0 || wallet.transferCount > 0 ? (
-                          <span>
-                            Cannot delete: wallet has financial records ({wallet.transactionCount} transactions,{' '}
-                            {wallet.transferCount} transfers). Keep it archived to preserve history.
-                          </span>
-                        ) : (
-                          <span>Permanently delete "{wallet.name}"? This cannot be undone.</span>
-                        )}
-                      </div>
-                      <div className="flex items-center space-x-2 flex-shrink-0">
+                    <div className="mt-2.5 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-700 dark:text-rose-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <span>
+                        {txCount > 0 || trCount > 0
+                          ? `Has ${txCount} txns and ${trCount} transfers. Keep archived to preserve history.`
+                          : `Delete "${wallet.name}" permanently?`}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0 justify-end">
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="px-2 py-1 rounded bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300"
+                          className="h-7 px-2.5 rounded-lg bg-white dark:bg-[#10141e] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 font-medium cursor-pointer"
                         >
                           Cancel
                         </button>
-                        {wallet.transactionCount === 0 && wallet.transferCount === 0 && (
+                        {txCount === 0 && trCount === 0 && (
                           <button
                             type="button"
                             onClick={() => handleDelete(wallet._id)}
                             disabled={isSubmitting}
-                            className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-700 text-white font-semibold"
+                            className="h-7 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold disabled:opacity-50 cursor-pointer"
                           >
                             Delete
                           </button>
                         )}
                       </div>
-                    </motion.div>
+                    </div>
                   )}
                 </div>
               );
@@ -541,25 +519,21 @@ const WalletManagementModal = ({ isOpen, onClose }) => {
           )}
         </div>
 
-        {/* Modal Footer */}
-        <div className="px-6 py-4 bg-gray-50/70 dark:bg-gray-800/70 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
-          <div className="flex items-center space-x-1.5">
-            <HelpCircle className="w-3.5 h-3.5 text-blue-500" />
-            <span>Wallets keep separate pools of money without altering total net worth.</span>
-          </div>
+        {/* Minimal Footer */}
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-100 dark:border-white/[0.06] bg-slate-50/50 dark:bg-[#0c101a] flex items-center justify-between gap-3 shrink-0">
+          <span className="text-[11px] text-slate-400 dark:text-zinc-500 truncate">
+            Combined net worth stays unchanged across wallets
+          </span>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-semibold bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 transition-colors"
+            className="h-8 px-3.5 rounded-lg text-xs font-semibold bg-slate-200/80 dark:bg-white/10 hover:bg-slate-300/80 dark:hover:bg-white/15 text-slate-800 dark:text-zinc-200 transition-colors shrink-0 cursor-pointer"
           >
-            Close
+            Done
           </button>
         </div>
-            </motion.div>
-          </div>
-        </div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   );
 };
 
